@@ -90,8 +90,8 @@
     // 상단 칸 표
     const cw = [6900, 10600, 6300, 8700, 6300];
     cw.push(W - cw.reduce((a, b) => a + b, 0));
-    const th = (t, w, extra = {}) => ({ text: t, w, bf: BF_GRAY, c: C_BOLD, pp: P_CENTER, height: 1600, ...extra });
-    const td = (t, w, extra = {}) => ({ text: t, w, c: C_BODY, pp: P_CENTER, height: 1600, ...extra });
+    const th = (t, w, extra = {}) => ({ text: t, w, bf: BF_GRAY, c: C_BOLD, pp: P_CENTER, height: 2800, ...extra });
+    const td = (t, w, extra = {}) => ({ text: t, w, c: C_BODY, pp: P_CENTER, height: 2800, ...extra });
     out.push(table([
       [th('설문일자', cw[0]), td(paperDate(r), cw[1]), th('조사방법', cw[2]), td(r[META.method] || '', cw[3]), th('조사자명', cw[4]), td(r[META.surveyor] || '', cw[5])],
       [th('세부 서비스 유형 및 서비스명', cw[0] + cw[1], { colSpan: 2 }), td(r[META.service] || '', W - cw[0] - cw[1], { colSpan: 4 })],
@@ -123,7 +123,7 @@
         });
         plain.push(`${q.label}: ${v}`);
       } else {
-        out.push(table([[{ text: v, w: W, c: C_BODY, pp: P_LEFT, height: 3200, valign: 'TOP' }]]));
+        out.push(table([[{ text: v, w: W, c: C_BODY, pp: P_LEFT, height: 7400, valign: 'TOP' }]]));
         plain.push(`${q.label}: ${v}`);
       }
       out.push(para(run('', C_NOTE)));
@@ -221,6 +221,8 @@
 
   window.HwpxExport = { build, download };
 })();
+
+
 
 
 
