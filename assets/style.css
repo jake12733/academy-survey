@@ -173,3 +173,19 @@ tbody tr:hover { background: #f8faff; }
 @media (max-width: 420px) { .opts.cols2 { grid-template-columns: 1fr; } }
 .bar-row { grid-template-columns: 170px 1fr 70px; }
 @media (max-width: 760px) { .bar-row { grid-template-columns: 130px 1fr 62px; } }
+
+/* ---------- v4: 설문지 상단 칸 ---------- */
+.meta-card { padding: 0; overflow: hidden; }
+.meta-head { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); font-size: 14px; }
+.meta-c { font-weight: 800; padding: 10px 14px; border-right: 1px solid var(--line); background: #f8f9fc; }
+.meta-t { flex: 1; padding: 10px 12px; font-weight: 600; }
+.meta-id { padding: 10px 14px; border-left: 1px solid var(--line); color: var(--muted); white-space: nowrap; background: #f8f9fc; }
+.meta-id b { color: var(--ink); font-weight: 600; }
+.meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px 18px; }
+.meta-f { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.meta-f.wide { grid-column: 1 / -1; }
+.meta-f input, .meta-f select { font-size: 15px; padding: 10px 12px; color: var(--ink); }
+.meta-card .q-err { padding: 0 18px 14px; margin: 0; }
+.meta-card.error { border-color: var(--danger); }
+.meta-card.error .q-err { display: block; }
+@media (max-width: 560px) { .meta-grid { grid-template-columns: 1fr 1fr; } .meta-f:first-child { grid-column: 1 / -1; } }

@@ -10,7 +10,7 @@
   const TIME = '제출시각';
   const RID = '응답ID';
   // 종이 설문지 상단 칸
-  const META = { service: '세부 서비스 유형 및 서비스명', method: '조사방법', surveyor: '조사자명' };
+  const META = { date: '설문일자', method: '조사방법', surveyor: '조사자명', service: '세부 서비스 유형 및 서비스명' };
 
   const uid = () => Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 6);
 
@@ -27,7 +27,7 @@
     async submit(answers, questions) {
       const flat = {};
       for (const [k, v] of Object.entries(answers)) flat[k] = Array.isArray(v) ? v.join(', ') : v;
-      const order = [META.service, META.method, META.surveyor, ...(questions || CFG.questions).filter((q) => q.label).map((q) => q.label)];
+      const order = [META.date, META.method, META.surveyor, META.service, ...(questions || CFG.questions).filter((q) => q.label).map((q) => q.label)];
 
       if (this.isDemo()) {
         const list = readDemo();
@@ -56,4 +56,5 @@
 
   };
 })();
+
 
