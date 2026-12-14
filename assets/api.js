@@ -1,7 +1,7 @@
 /*
  * 저장/조회 계층
  * - 구글 시트 연결 전(apiUrl 비어있음): 이 브라우저 localStorage 에 임시 저장
- * - 운영 모드: Google Apps Script 웹앱(구글 시트)으로 전송
+ * - 운영 모드: Google Apps Script 웹앱(구글 시트)으로 전송 (영구 저장)
  * 응답 1건 형태: { '제출시각': ISO문자열, '응답ID': '...', '<문항 라벨>': '값', ... }
  */
 (function () {
@@ -43,32 +43,28 @@
       return data;
     },
 
-    async list(key) {
-      if (this.isDemo()) {
-        if (key !== CFG.demoAdminPassword) throw new Error('비밀번호가 올바르지 않습니다.');
-        return readDemo();
-      }
-      const res = await fetch(CFG.apiUrl + '?action=list&key=' + encodeURIComponent(key));
+    /** 응답 목록: 구글 시트에서 바로 가져옴 (어느 컴퓨터에서 열어도 같은 목록) */
+    async list() {
+      if (this.isDemo()) return readDemo();
+      const res = await fetch(CFG.apiUrl + '?action=list&t=' + Date.now());
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error === 'unauthorized' ? '비밀번호가 올바르지 않습니다.' : data.error || '불러오기 실패');
+      if (!data.ok) throw new Error(data.error || '불러오기 실패');
       return data.rows;
     },
 
     /** 응답 1건 삭제 (rid = 응답ID) */
-    async remove(key, rid) {
-      if (this.isDemo()) {
-        if (key !== CFG.demoAdminPassword) throw new Error('비밀번호가 올바르지 않습니다.');
-        writeDemo(readDemo().filter((r) => String(r[RID]) !== String(rid)));
-        return { ok: true };
-      }
-      const res = await fetch(CFG.apiUrl, { method: 'POST', body: JSON.stringify({ action: 'delete', key, id: rid }) });
+    async remove(rid) {
+      if (this.isDemo()) { writeDemo(readDemo().filter((r) => String(r[RID]) !== String(rid))); return { ok: true }; }
+      const res = await fetch(CFG.apiUrl, { method: 'POST', body: JSON.stringify({ action: 'delete', id: rid }) });
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error === 'unauthorized' ? '비밀번호가 올바르지 않습니다.' : data.error || '삭제 실패');
+      if (!data.ok) throw new Error(data.error || '삭제 실패');
       return data;
     },
-
   };
 })();
+
+
+
 
 
 

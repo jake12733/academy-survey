@@ -26,8 +26,8 @@ window.SURVEY_CONFIG = {
   surveyMethod: '비대면', // 조사방법
   surveyorName: '이하이', // 조사자명
 
-  apiUrl: '', // 예: 'https://script.google.com/macros/s/XXXX/exec'
-  demoAdminPassword: '1234', // 구글 시트 연결 전 임시 비밀번호. 연결 후에는 Apps Script 의 ADMIN_KEY 로 확인
+  apiUrl: 'https://script.google.com/macros/s/AKfycbzP-nTpqNsfCDmdX6gy5SgciDjKlWlm9oLGiGv84_fN7y3LMxTzz2D1PYZfn569Xa46BQ/exec', // 구글 시트 저장소
+  surveyUrl: 'https://jake12733.github.io/academy-survey/', // 학부모에게 보낼 설문 링크
 
   questions: [
     // ---- 응답자 인적사항 (person: true -> 원장 화면에만 표시, 종이 설문지 양식 인쇄에는 안 나옴) ----
@@ -106,4 +106,6 @@ window.SURVEY_CONFIG = {
 
   thanks: '끝까지 설문에 참여해 주셔서 대단히 감사합니다.',
 };
+
+
 
