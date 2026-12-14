@@ -30,6 +30,17 @@ window.SURVEY_CONFIG = {
   demoAdminPassword: '1234', // 구글 시트 연결 전 임시 비밀번호. 연결 후에는 Apps Script 의 ADMIN_KEY 로 확인
 
   questions: [
+    // ---- 응답자 인적사항 (person: true -> 원장 화면에만 표시, 종이 설문지 양식 인쇄에는 안 나옴) ----
+    { type: 'section', title: '응답자 정보', person: true },
+    { id: 'pName', label: '응답자(보호자) 성명', short: '응답자', type: 'text', required: true, person: true },
+    { id: 'pPhone', label: '연락처', short: '연락처', type: 'tel', required: true, person: true },
+    { id: 'pChild', label: '이용자(아동) 성명', short: '이용자(아동)', type: 'text', required: true, person: true },
+    {
+      id: 'pAgree', label: '개인정보 수집·이용 동의', short: '개인정보 동의', type: 'consent', required: true, person: true,
+      note: '수집 항목: 성명, 연락처, 이용자(아동) 성명\n수집 목적: 설문 제출 확인 및 서비스 모니터링 관련 연락\n보유 기간: 모니터링 조사 종료 후 파기\n동의를 거부할 수 있으나, 거부 시 설문 제출이 어렵습니다.',
+      text: '위 내용을 확인했으며 동의합니다.',
+    },
+
     { type: 'section', title: '일반사항' },
     { id: 's1', label: '선문1) 이용자 성별', short: '이용자 성별', type: 'radio', required: true, options: ['남자', '여자'], cols: 2 },
     {

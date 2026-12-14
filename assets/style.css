@@ -193,3 +193,8 @@ tbody tr:hover { background: #f8faff; }
 .meta-t { font-size: 16px; font-weight: 700; line-height: 1.4; }
 .meta-c { font-size: 16px; display: flex; align-items: center; }
 .meta-id { display: flex; align-items: center; gap: 4px; }
+
+/* ---------- v5: 응답자 정보 / 동의 ---------- */
+.q-note { white-space: pre-line; line-height: 1.6; }
+.opt.consent { font-weight: 600; }
+.opt.consent input { width: 20px; height: 20px; }

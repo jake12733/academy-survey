@@ -54,7 +54,21 @@
       return data.rows;
     },
 
+    /** 응답 1건 삭제 (rid = 응답ID) */
+    async remove(key, rid) {
+      if (this.isDemo()) {
+        if (key !== CFG.demoAdminPassword) throw new Error('비밀번호가 올바르지 않습니다.');
+        writeDemo(readDemo().filter((r) => String(r[RID]) !== String(rid)));
+        return { ok: true };
+      }
+      const res = await fetch(CFG.apiUrl, { method: 'POST', body: JSON.stringify({ action: 'delete', key, id: rid }) });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error === 'unauthorized' ? '비밀번호가 올바르지 않습니다.' : data.error || '삭제 실패');
+      return data;
+    },
+
   };
 })();
+
 
 
