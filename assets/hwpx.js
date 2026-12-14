@@ -1,19 +1,16 @@
 /*
- * 한글(HWPX) 파일 만들기 - 보기 좋은 설문지 양식
- * - 문항 하나하나를 표(상자)로 만들어 페이지 중간에서 잘리지 않습니다. (문항이 다음 쪽으로 통째로 넘어감)
- * - 영역 제목(서비스 제공 등)은 첫 문항과 한 상자로 묶여 혼자 쪽 끝에 남지 않습니다.
- * - 보기는 칸마다 나눠 크게 보여 주고, 고른 답은 색칠 + ■ 굵게 표시합니다.
+ * 한글(HWPX) 파일 만들기
+ * - 설문 응답을 종이 설문지 모양(제목 표, 상단 칸 표, 문항, 체크 표시)으로 .hwpx 파일로 만듭니다.
+ * - 보기는 한 줄 폭을 계산해 통째로 줄을 나누고, 영역 제목/문항/보기는 쪽 끝에서 갈라지지 않게 묶습니다.
  * - 한글 2014 이상(한글 2018/2020/2022, 한컴오피스 뷰어)에서 열립니다.
  * - 템플릿: assets/hwpx-template.js (python-hwpx Skeleton.hwpx 기반)
  */
 (function () {
   const T = window.HWPX_TEMPLATE;
   const W = 59528 - 5669 * 2; // 본문 폭 (A4, 좌우 여백 20mm)
-  // header.xml borderFill: 3 = 검은 선, 4 = 회색 칸. 아래 5~8 은 파일 만들 때 추가
-  const BF_LINE = 3, BF_GRAY = 4, BF_SEC = 5, BF_QHEAD = 6, BF_PICK = 7, BF_TITLE = 8;
-  // charPr: 7 본문, 8 굵게, 9 큰 제목, 10 작은 회색, 11 굵게(중간). 아래 12~14 는 파일 만들 때 추가
-  const C_BODY = 7, C_BOLD = 8, C_TITLE = 9, C_NOTE = 10, C_SEC = 11, C_SECBIG = 12, C_Q = 13, C_OPT = 14, C_PICK = 15;
-  const P_LEFT = 20, P_CENTER = 21; // paraPr
+  const BF_LINE = 3, BF_GRAY = 4; // header.xml borderFill
+  const C_BODY = 7, C_BOLD = 8, C_TITLE = 9, C_NOTE = 10, C_SEC = 11; // charPr
+  const P_LEFT = 20, P_CENTER = 21, P_KEEP = 22; // paraPr (22 = 다음 문단과 함께, 파일 만들 때 추가)
 
   const x = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   let pid = 1000000000, tid = 2000000000;
@@ -22,50 +19,58 @@
   const para = (runs, { pp = P_LEFT, pageBreak = false } = {}) =>
     `<hp:p id="${++pid}" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="${pageBreak ? 1 : 0}" columnBreak="0" merged="0">${runs || run('')}</hp:p>`;
 
-  /**
-   * rows: [[{text|runs, w, bf, c, pp, colSpan, height, valign, margin}]]
-   * keep: true 면 표가 쪽 중간에서 나뉘지 않고 통째로 다음 쪽으로 넘어감
-   */
-  function table(rows, { pageBreak = false, keep = true } = {}) {
+  /** rows: [[{text, w, bf, c, pp, colSpan, height}]] , 칸 주소는 자동 계산 */
+  function table(rows, { pageBreak = false, pp = P_LEFT } = {}) {
     const colCnt = Math.max(...rows.map((r) => r.reduce((a, c) => a + (c.colSpan || 1), 0)));
     let totalH = 0;
     const trs = rows.map((cells, ri) => {
       let col = 0;
-      const h = Math.max(...cells.map((c) => c.height || 1400));
+      const h = Math.max(...cells.map((c) => c.height || 1300));
       totalH += h;
       const tcs = cells.map((c) => {
         const span = c.colSpan || 1;
-        const ps = c.runs
-          ? para(c.runs, { pp: c.pp || P_LEFT })
-          : String(c.text ?? '').split('\n').map((t) => para(run(t, c.c || C_BODY), { pp: c.pp || P_LEFT })).join('');
-        const mg = c.margin || [850, 850, 280, 280];
-        const tc = `<hp:tc name="" header="0" hasMargin="1" protect="0" editable="0" dirty="0" borderFillIDRef="${c.bf || BF_LINE}">` +
+        const lines = String(c.text ?? '').split('\n');
+        const ps = lines.map((t) => para(run(t, c.c || C_BODY), { pp: c.pp || P_LEFT })).join('');
+        const tc = `<hp:tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="${c.bf || BF_LINE}">` +
           `<hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="${c.valign || 'CENTER'}" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0">${ps}</hp:subList>` +
           `<hp:cellAddr colAddr="${col}" rowAddr="${ri}"/><hp:cellSpan colSpan="${span}" rowSpan="1"/>` +
-          `<hp:cellSz width="${c.w}" height="${h}"/><hp:cellMargin left="${mg[0]}" right="${mg[1]}" top="${mg[2]}" bottom="${mg[3]}"/></hp:tc>`;
+          `<hp:cellSz width="${c.w}" height="${h}"/><hp:cellMargin left="510" right="510" top="141" bottom="141"/></hp:tc>`;
         col += span;
         return tc;
       }).join('');
       return `<hp:tr>${tcs}</hp:tr>`;
     }).join('');
-    const tbl = `<hp:tbl id="${++tid}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="${keep ? 'NONE' : 'CELL'}" repeatHeader="0" rowCnt="${rows.length}" colCnt="${colCnt}" cellSpacing="0" borderFillIDRef="${BF_LINE}" noAdjust="0">` +
+    const tbl = `<hp:tbl id="${++tid}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="NONE" repeatHeader="0" rowCnt="${rows.length}" colCnt="${colCnt}" cellSpacing="0" borderFillIDRef="${BF_LINE}" noAdjust="0">` +
       `<hp:sz width="${W}" widthRelTo="ABSOLUTE" height="${totalH}" heightRelTo="ABSOLUTE" protect="0"/>` +
       `<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>` +
-      `<hp:outMargin left="0" right="0" top="0" bottom="0"/><hp:inMargin left="850" right="850" top="280" bottom="280"/>${trs}</hp:tbl>`;
-    return `<hp:p id="${++pid}" paraPrIDRef="${P_LEFT}" styleIDRef="0" pageBreak="${pageBreak ? 1 : 0}" columnBreak="0" merged="0"><hp:run charPrIDRef="${C_BODY}">${tbl}<hp:t/></hp:run></hp:p>`;
+      `<hp:outMargin left="0" right="0" top="0" bottom="0"/><hp:inMargin left="510" right="510" top="141" bottom="141"/>${trs}</hp:tbl>`;
+    return `<hp:p id="${++pid}" paraPrIDRef="${pp}" styleIDRef="0" pageBreak="${pageBreak ? 1 : 0}" columnBreak="0" merged="0"><hp:run charPrIDRef="${C_BODY}">${tbl}<hp:t/></hp:run></hp:p>`;
   }
 
-  // 칸 폭 나누기 (합이 정확히 total 이 되게)
-  const split = (total, n) => Array.from({ length: n }, (_, i) => Math.floor(total / n) + (i < total % n ? 1 : 0));
-  const gap = (h = 'small') => para(run('', h === 'small' ? C_NOTE : C_BODY));
 
-  /** 한 줄에 놓을 보기 개수: 짧으면 5칸, 길면 3칸 */
-  function perRowOf(options) {
-    const n = options.length;
-    const maxLen = Math.max(...options.map((o) => o.length));
-    if (n <= 5 && maxLen <= 10) return n;
-    if (maxLen > 9) return Math.min(3, n);
-    return n <= 5 ? n : 5;
+  // ---------- 보기 줄 나누기 ----------
+  // 한 줄 폭(본문 170mm, 10pt 기준 약 48글자)을 넘지 않게 보기를 통째로 다음 줄로 넘깁니다.
+  // (예: "□ 5. 전혀 그렇지 않다" 가 "□ 5." / "전혀 그렇지 않다" 로 잘리지 않음)
+  const LINE_EM = 46.5; // 여유를 둔 한 줄 폭 (한글 글자 수 단위, 실제 약 48.2)
+  const INDENT = '  ';
+  const GAP = '     ';
+  const emOf = (s, bold) => {
+    let w = 0;
+    for (const ch of String(s)) w += /[\u1100-\u11FF\u3000-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF\u25A0-\u25FF]/.test(ch) ? 1 : 0.5;
+    return bold ? w * 1.06 : w;
+  };
+  function optionLines(items) {
+    const lines = [];
+    let cur = [], used = emOf(INDENT);
+    items.forEach((it) => {
+      const w = emOf(it.text, it.on);
+      const need = (cur.length ? emOf(GAP) : 0) + w;
+      if (cur.length && used + need > LINE_EM) { lines.push(cur); cur = []; used = emOf(INDENT); }
+      used += (cur.length ? emOf(GAP) : 0) + w;
+      cur.push(it);
+    });
+    if (cur.length) lines.push(cur);
+    return lines;
   }
 
   /** 응답 1건 -> 문단들 */
@@ -74,98 +79,65 @@
     const { cfg, META, paperDate, splitOther } = opt;
     const out = [];
     const plain = [];
-
-    // 1) 제목 표: C | 제목 | ID
+    // 제목 표: C | 제목 | ID
     out.push(table([[
-      { text: 'C', w: 3800, bf: BF_TITLE, c: C_TITLE, pp: P_CENTER, height: 2600 },
-      { text: `${cfg.title}${cfg.subtitle ? ' - ' + cfg.subtitle : ''}`, w: W - 3800 - 8000, c: C_SECBIG, pp: P_CENTER, height: 2600 },
-      { text: `ID  ${n}`, w: 8000, c: C_SEC, pp: P_CENTER, height: 2600 },
+      { text: 'C', w: 3400, c: C_TITLE, pp: P_CENTER, height: 1700 },
+      { text: `${cfg.title}${cfg.subtitle ? ' - ' + cfg.subtitle : ''}`, w: W - 3400 - 7600, c: C_SEC, pp: P_CENTER, height: 1700 },
+      { text: `ID  ${n}`, w: 7600, c: C_BODY, pp: P_CENTER, height: 1700 },
     ]], { pageBreak: !first }));
     plain.push(`${cfg.title} - ${cfg.subtitle || ''} (ID ${n})`);
-    out.push(gap());
-
-    // 2) 상단 칸 표 (설문일자 / 조사방법 / 조사자명 / 서비스명)
-    const cw = [7000, 10400, 6400, 8600, 6400];
+    out.push(para(run('', C_NOTE)));
+    // 상단 칸 표
+    const cw = [6900, 10600, 6300, 8700, 6300];
     cw.push(W - cw.reduce((a, b) => a + b, 0));
-    const th = (t, w, extra = {}) => ({ text: t, w, bf: BF_QHEAD, c: C_BOLD, pp: P_CENTER, height: 2000, ...extra });
-    const td = (t, w, extra = {}) => ({ text: t, w, c: C_BODY, pp: P_CENTER, height: 2000, ...extra });
+    const th = (t, w, extra = {}) => ({ text: t, w, bf: BF_GRAY, c: C_BOLD, pp: P_CENTER, height: 1600, ...extra });
+    const td = (t, w, extra = {}) => ({ text: t, w, c: C_BODY, pp: P_CENTER, height: 1600, ...extra });
     out.push(table([
       [th('설문일자', cw[0]), td(paperDate(r), cw[1]), th('조사방법', cw[2]), td(r[META.method] || '', cw[3]), th('조사자명', cw[4]), td(r[META.surveyor] || '', cw[5])],
-      [th('세부 서비스 유형 및 서비스명', cw[0] + cw[1], { colSpan: 2 }), td(r[META.service] || '', W - cw[0] - cw[1], { colSpan: 4, c: C_BOLD })],
+      [th('세부 서비스 유형 및 서비스명', cw[0] + cw[1], { colSpan: 2 }), td(r[META.service] || '', W - cw[0] - cw[1], { colSpan: 4 })],
     ]));
-    out.push(gap('big'));
-
-    // 3) 문항: 문항마다 상자 1개. 영역 제목은 바로 다음 문항 상자의 맨 윗줄로 붙임
-    let section = null;
+    // 문항 (영역 제목 + 문항 + 보기는 "다음 문단과 함께" 로 묶여 쪽 끝에서 갈라지지 않음)
     cfg.questions.forEach((q) => {
       if (q.person) return;
-      if (q.type === 'section') { section = q.title; plain.push(`[${q.title}]`); return; }
+      if (q.type === 'section') {
+        out.push(para(run('', C_NOTE)));
+        out.push(table([[{ text: q.title, w: W, bf: BF_GRAY, c: C_SEC, pp: P_CENTER, height: 1600 }]], { pp: P_KEEP }));
+        plain.push(`[${q.title}]`);
+        return;
+      }
       const v = r[q.label] || '';
-      const rows = [];
-      let cols = 1;
-      let optRows = [];
-
+      out.push(para(run(q.label, C_BOLD), { pp: P_KEEP }));
+      if (q.note) out.push(para(run(q.note, C_NOTE), { pp: P_KEEP }));
       if (q.options) {
         const [base, extra] = splitOther(q, v);
-        cols = perRowOf(q.options);
-        const ws = split(W, cols);
-        for (let i = 0; i < q.options.length; i += cols) {
-          const slice = q.options.slice(i, i + cols);
-          const row = slice.map((o, k) => {
-            const idx = i + k;
-            const on = base === o;
-            const label = q.other === o ? `${idx + 1}. ${o}${on && extra ? `: ${extra}` : ''}` : `${idx + 1}. ${o}`;
-            return {
-              runs: run(on ? '■ ' : '□ ', on ? C_PICK : C_OPT) + run(label, on ? C_PICK : C_OPT),
-              w: ws[k], bf: on ? BF_PICK : BF_LINE, pp: P_CENTER, height: 2300,
-            };
-          });
-          // 마지막 줄 빈칸 채우기
-          for (let k = slice.length; k < cols; k++) row.push({ text: '', w: ws[k], pp: P_CENTER, height: 2300 });
-          optRows.push(row);
-        }
+        const items = q.options.map((o, i) => {
+          const on = base === o;
+          const label = q.other === o ? `${i + 1}. ${o}(적어주세요: ${extra || '        '})` : `${i + 1}. ${o}`;
+          return { on, text: `${on ? '■' : '□'} ${label}` };
+        });
+        const lines = optionLines(items);
+        lines.forEach((line, li) => {
+          const runs = run(INDENT, C_BODY) + line.map((it, k) =>
+            (k ? run(GAP, C_BODY) : '') + run(it.text, it.on ? C_BOLD : C_BODY)).join('');
+          out.push(para(runs, { pp: li < lines.length - 1 ? P_KEEP : P_LEFT }));
+        });
+        plain.push(`${q.label}: ${v}`);
       } else {
-        optRows.push([{ text: v, w: W, c: C_BODY, pp: P_LEFT, height: 5600, valign: 'TOP', margin: [1100, 1100, 560, 560] }]);
+        out.push(table([[{ text: v, w: W, c: C_BODY, pp: P_LEFT, height: 3200, valign: 'TOP' }]]));
+        plain.push(`${q.label}: ${v}`);
       }
-
-      if (section) {
-        rows.push([{ text: section, w: W, colSpan: cols, bf: BF_SEC, c: C_SECBIG, pp: P_CENTER, height: 2000 }]);
-        section = null;
-      }
-      rows.push([{ text: q.label, w: W, colSpan: cols, bf: BF_QHEAD, c: C_Q, pp: P_LEFT, height: 2000, margin: [1100, 1100, 280, 280] }]);
-      if (q.note) rows.push([{ text: q.note, w: W, colSpan: cols, c: C_NOTE, pp: P_LEFT, height: 1400, margin: [1100, 1100, 200, 200] }]);
-      rows.push(...optRows);
-
-      out.push(table(rows));
-      out.push(gap());
-      plain.push(`${q.label}: ${v}`);
+      out.push(para(run('', C_NOTE)));
     });
-
-    if (cfg.thanks) out.push(table([[{ text: `▣ ${cfg.thanks} ▣`, w: W, bf: BF_SEC, c: C_SECBIG, pp: P_CENTER, height: 2000 }]]));
+    if (cfg.thanks) out.push(para(run(`▣ ${cfg.thanks} ▣`, C_BOLD), { pp: P_CENTER }));
     return { xml: out.join(''), text: plain.join('\r\n') };
   }
 
-  /** header.xml 에 색 칸(borderFill)과 글자 모양(charPr)을 추가 */
+  /** header.xml 에 "다음 문단과 함께" 문단 모양(22번)을 추가 */
   function patchHeader(xml) {
-    // 색 칸: 기존 4번(회색 칸)을 복사해 색만 바꿈
-    const bf4 = xml.match(/<hh:borderFill id="4"[\s\S]*?<\/hh:borderFill>/)[0];
-    const fill = (id, color, width) => {
-      let s = bf4.replace('id="4"', `id="${id}"`).replace(/faceColor="#[0-9A-Fa-f]{6}"/, `faceColor="${color}"`);
-      if (width) s = s.replace(/(left|right|top|bottom)Border type="SOLID" width="[^"]+"/g, `$1Border type="SOLID" width="${width}"`);
-      return s;
-    };
-    const addBf = [fill(BF_SEC, '#D9E2F3', '0.25 mm'), fill(BF_QHEAD, '#F2F5FA'), fill(BF_PICK, '#FFE9A8', '0.4 mm'), fill(BF_TITLE, '#D9E2F3', '0.25 mm')].join('');
-    xml = xml.replace(/<hh:borderFills itemCnt="(\d+)">([\s\S]*?)<\/hh:borderFills>/, (m0, cnt, body) =>
-      `<hh:borderFills itemCnt="${+cnt + 4}">${body}${addBf}</hh:borderFills>`);
-
-    // 글자 모양: 11번(굵게 중간)을 복사해 크기만 바꿈
-    const cp = (id) => xml.match(new RegExp(`<hh:charPr id="${id}"[\\s\\S]*?</hh:charPr>`))[0];
-    const bold = cp(11), body = cp(7);
-    const size = (s, id, h) => s.replace(/id="\d+"/, `id="${id}"`).replace(/height="\d+"/, `height="${h}"`);
-    const addCp = [size(bold, C_SECBIG, 1250), size(bold, C_Q, 1100), size(body, C_OPT, 1050), size(bold, C_PICK, 1050)].join('');
-    xml = xml.replace(/<hh:charProperties itemCnt="(\d+)">([\s\S]*?)<\/hh:charProperties>/, (m0, cnt, b) =>
-      `<hh:charProperties itemCnt="${+cnt + 4}">${b}${addCp}</hh:charProperties>`);
-    return xml;
+    const p20 = xml.match(/<hh:paraPr id="20"[\s\S]*?<\/hh:paraPr>/)[0];
+    const keep = p20.replace('id="20"', `id="${P_KEEP}"`).replace('keepWithNext="0"', 'keepWithNext="1"').replace('keepLines="0"', 'keepLines="1"');
+    return xml.replace(/<hh:paraProperties itemCnt="(\d+)">([\s\S]*?)<\/hh:paraProperties>/, (m0, cnt, b) =>
+      `<hh:paraProperties itemCnt="${+cnt + 1}">${b}${keep}</hh:paraProperties>`);
   }
 
   // ---------- ZIP ----------
@@ -249,4 +221,6 @@
 
   window.HwpxExport = { build, download };
 })();
+
+
 
