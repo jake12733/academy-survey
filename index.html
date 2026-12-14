@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>사회서비스 모니터링 조사</title>
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="assets/style.css?v=5" />
+  <link rel="stylesheet" href="assets/style.css?v=6" />
 </head>
 <body>
   <div class="wrap">
@@ -46,8 +46,8 @@
     </div>
   </div>
 
-  <script src="assets/survey-config.js?v=5"></script>
-  <script src="assets/api.js?v=5"></script>
+  <script src="assets/survey-config.js?v=6"></script>
+  <script src="assets/api.js?v=6"></script>
   <script>
     (function () {
       const CFG = window.SURVEY_CONFIG;
@@ -89,6 +89,8 @@
         const note = q.note ? `<div class="q-note">${esc(q.note)}</div>` : '';
         let field = '';
         if (q.type === 'text') field = `<input type="text" name="${name}" placeholder="${esc(q.placeholder || '')}" />`;
+        else if (q.type === 'tel') field = `<input type="tel" name="${name}" inputmode="numeric" autocomplete="tel" maxlength="13" placeholder="${esc(q.placeholder || '')}" />`;
+        else if (q.type === 'consent') field = `<label class="opt consent"><input type="checkbox" name="${name}" value="동의" /><span>${esc(q.text || '동의합니다.')}</span></label>`;
         else if (q.type === 'textarea') field = `<textarea name="${name}" placeholder="${esc(q.placeholder || '')}"></textarea>`;
         else if (q.type === 'select')
           field = `<select name="${name}"><option value="">선택해 주세요</option>${q.options.map((o) => `<option>${esc(o)}</option>`).join('')}</select>`;
@@ -105,6 +107,7 @@
 
       function valueOf(q) {
         const name = `q_${q.id}`;
+        if (q.type === 'consent') return form.querySelector(`[name="${name}"]`).checked ? '동의' : '';
         if (q.type === 'checkbox') return [...form.querySelectorAll(`[name="${name}"]:checked`)].map((i) => i.value);
         if (q.type === 'radio') {
           const v = form.querySelector(`[name="${name}"]:checked`)?.value || '';
@@ -140,7 +143,14 @@
         const oth = e.target.closest('.q')?.querySelector('.other-input:not(.hidden)');
         if (oth && e.target.type === 'radio') oth.focus();
       });
-      form.addEventListener('input', (e) => e.target.closest('.q')?.classList.remove('error'));
+      form.addEventListener('input', (e) => {
+        e.target.closest('.q')?.classList.remove('error');
+        // 연락처 자동 하이픈 (010-1234-5678)
+        if (e.target.type === 'tel') {
+          const d = e.target.value.replace(/\D/g, '').slice(0, 11);
+          e.target.value = d.length < 4 ? d : d.length < 8 ? `${d.slice(0, 3)}-${d.slice(3)}` : d.length < 11 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
+        }
+      });
       refresh();
 
       // ---------- 제출 ----------
@@ -162,7 +172,10 @@
           if (!visible(q)) continue;
           const v = valueOf(q);
           const el = form.querySelector(`.q[data-id="${q.id}"]`);
-          if (q.required && isEmpty(v)) { el.classList.add('error'); firstErr ||= el; }
+          let bad = q.required && isEmpty(v);
+          if (!bad && q.type === 'tel' && v && v.replace(/\D/g, '').length < 9) bad = true;
+          el.querySelector('.q-err').textContent = q.type === 'tel' && v ? '연락처를 확인해 주세요.' : q.type === 'consent' ? '동의해 주셔야 제출할 수 있습니다.' : '응답해 주세요.';
+          if (bad) { el.classList.add('error'); firstErr ||= el; }
           answers[q.label] = v;
         }
         if (firstErr) { firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
@@ -195,5 +208,6 @@
   </script>
 </body>
 </html>
+
 
 

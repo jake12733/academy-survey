@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>설문 응답 확인</title>
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="assets/style.css?v=4" />
+  <link rel="stylesheet" href="assets/style.css?v=6" />
   <style>
     .simple-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 16px; }
     .simple-top h1 { margin: 0; font-size: 22px; }
@@ -17,6 +17,9 @@
     .viewer { background: #fff; border-radius: 14px; width: min(860px, 100%); height: min(94vh, 1200px); display: flex; flex-direction: column; overflow: hidden; }
     .viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
     .viewer-bar b { font-size: 16px; }
+    .person-box { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 12px 16px; background: #f8f9fc; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .person-box span { color: var(--muted); margin-right: 6px; }
+    .btn.del { padding: 5px 10px; font-size: 13px; }
     .viewer iframe { flex: 1; border: 0; width: 100%; background: #fff; }
   </style>
 </head>
@@ -58,15 +61,17 @@
         <b id="viewerTitle"></b>
         <div class="actions">
           <button class="btn small primary" id="viewerPrint">인쇄</button>
+          <button class="btn small danger" id="viewerDelete">삭제</button>
           <button class="btn small" id="viewerClose">닫기</button>
         </div>
       </div>
+      <div class="person-box" id="personBox"></div>
       <iframe id="viewerFrame" title="설문지"></iframe>
     </div>
   </div>
 
-  <script src="assets/survey-config.js?v=4"></script>
-  <script src="assets/api.js?v=4"></script>
+  <script src="assets/survey-config.js?v=6"></script>
+  <script src="assets/api.js?v=6"></script>
   <script>
     (function () {
       const CFG = window.SURVEY_CONFIG;
@@ -124,11 +129,13 @@
       function renderTable() {
         $('#count').textContent = rows.length;
         const overall = QS.find((q) => q.overall);
-        const head = `<thead><tr><th>번호</th><th>설문일자</th><th>제출일시</th><th>전반적 만족도 (문15)</th><th>의견 (문16·17)</th></tr></thead>`;
-        if (!rows.length) { $('#table').innerHTML = head + '<tbody><tr><td colspan="5" class="empty">아직 제출된 설문이 없습니다.</td></tr></tbody>'; return; }
+        const P = QS.filter((q) => q.person && q.type !== 'consent');
+        const head = `<thead><tr><th>번호</th>${P.map((q) => `<th>${esc(q.short || q.label)}</th>`).join('')}<th>설문일자</th><th>전반적 만족도 (문15)</th><th>의견 (문16·17)</th><th></th></tr></thead>`;
+        const cols = P.length + 5;
+        if (!rows.length) { $('#table').innerHTML = head + `<tbody><tr><td colspan="${cols}" class="empty">아직 제출된 설문이 없습니다.</td></tr></tbody>`; return; }
         const body = rows.map((r, i) => ({ r, n: i + 1 })).reverse().map(({ r, n }) => {
           const memo = [r[Q('q16')?.label], r[Q('q17')?.label]].filter(Boolean).join(' / ');
-          return `<tr data-n="${n}"><td class="num">${n}</td><td>${paperDate(r)}</td><td>${fmtTime(r[TIME])}</td><td>${esc(overall ? r[overall.label] : '')}</td><td class="memo">${esc(memo) || '-'}</td></tr>`;
+          return `<tr data-n="${n}"><td class="num">${n}</td>${P.map((q) => `<td>${esc(r[q.label]) || '-'}</td>`).join('')}<td>${paperDate(r)}</td><td>${esc(overall ? r[overall.label] : '')}</td><td class="memo">${esc(memo) || '-'}</td><td><button class="btn small danger del" data-del="${n}">삭제</button></td></tr>`;
         }).join('');
         $('#table').innerHTML = head + `<tbody>${body}</tbody>`;
       }
@@ -149,6 +156,7 @@
         const box = (on) => (on ? '<b class="ck">☑</b>' : '☐');
         let html = '';
         CFG.questions.forEach((q) => {
+          if (q.person) return; // 응답자 인적사항은 종이 양식에 없음
           if (q.type === 'section') { html += `<div class="sec">${esc(q.title)}</div>`; return; }
           const v = r[q.label] || '';
           html += `<div class="pq"><div class="pl">${esc(q.label)}</div>`;
@@ -179,14 +187,32 @@
       function openViewer(n) {
         const r = rows[n - 1];
         if (!r) return;
-        $('#viewerTitle').textContent = `${n}번 설문 · ${fmtTime(r[TIME])}`;
+        viewing = n;
+        $('#viewerTitle').textContent = `${n}번 설문`;
+        const P = QS.filter((q) => q.person);
+        $('#personBox').innerHTML = P.map((q) => `<div><span>${esc(q.short || q.label)}</span><b>${esc(r[q.label]) || '-'}</b></div>`).join('') +
+          `<div><span>제출일시</span><b>${fmtTime(r[TIME])}</b></div>`;
         $('#viewerFrame').srcdoc = docHtml([{ r, n }]);
         $('#viewer').classList.remove('hidden');
       }
-      $('#table').addEventListener('click', (e) => {
+      let viewing = 0;
+
+      // ---------- 삭제 ----------
+      async function deleteRow(n) {
+        const r = rows[n - 1];
+        if (!r) return false;
+        const who = (QS.find((q) => q.id === 'pName') && r[QS.find((q) => q.id === 'pName').label]) || `${n}번`;
+        if (!confirm(`${who} 님의 설문을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return false;
+        try { await SurveyAPI.remove(key, r[RID]); await load(); return true; }
+        catch (e) { alert('삭제하지 못했습니다.\n' + e.message); return false; }
+      }
+      $('#table').addEventListener('click', async (e) => {
+        const del = e.target.closest('[data-del]');
+        if (del) { e.stopPropagation(); await deleteRow(Number(del.dataset.del)); return; }
         const tr = e.target.closest('tr[data-n]');
         if (tr) openViewer(Number(tr.dataset.n));
       });
+      $('#viewerDelete').addEventListener('click', async () => { if (await deleteRow(viewing)) $('#viewer').classList.add('hidden'); });
       $('#viewerClose').addEventListener('click', () => $('#viewer').classList.add('hidden'));
       $('#viewer').addEventListener('click', (e) => { if (e.target.id === 'viewer') $('#viewer').classList.add('hidden'); });
       $('#viewerPrint').addEventListener('click', () => { const w = $('#viewerFrame').contentWindow; w.focus(); w.print(); });
@@ -223,4 +249,5 @@
   </script>
 </body>
 </html>
+
 
