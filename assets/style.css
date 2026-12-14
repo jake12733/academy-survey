@@ -189,3 +189,7 @@ tbody tr:hover { background: #f8faff; }
 .meta-card.error { border-color: var(--danger); }
 .meta-card.error .q-err { display: block; }
 @media (max-width: 560px) { .meta-grid { grid-template-columns: 1fr 1fr; } .meta-f:first-child { grid-column: 1 / -1; } }
+.meta-card { margin-top: 4px; }
+.meta-t { font-size: 16px; font-weight: 700; line-height: 1.4; }
+.meta-c { font-size: 16px; display: flex; align-items: center; }
+.meta-id { display: flex; align-items: center; gap: 4px; }
