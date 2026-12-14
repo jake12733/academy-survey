@@ -39,7 +39,7 @@
       <div class="simple-top">
         <div>
           <h1 id="title"></h1>
-          <div class="count">제출된 설문 <b id="count">0</b>건</div>
+          <div class="count">제출된 설문 <b id="count">0</b>건 <span id="syncState" style="font-size:12px;margin-left:6px"></span></div>
         </div>
         <div class="actions">
           <button class="btn small" id="copyLinkBtn">설문 링크 복사</button>
@@ -72,9 +72,32 @@
 
   // ---------- 데이터 ----------
   let rows = []; // 오래된 순
-  async function load() {
-    rows = (await SurveyAPI.list()).sort((a, b) => new Date(a[TIME]) - new Date(b[TIME]));
-    renderTable();
+  const CACHE_KEY = 'survey_admin_rows_v1';
+  const sortRows = (list) => list.slice().sort((a, b) => new Date(a[TIME]) - new Date(b[TIME]));
+  let loading = null;
+  const pendingDel = new Set(); // 삭제 요청 중인 응답ID
+  let lastSig = '';
+  // 구글에서 최신 목록을 받아 와 바뀐 경우에만 다시 그림 (동시에 여러 번 부르지 않음)
+  function load() {
+    if (loading) return loading;
+    $('#syncState').textContent = '· 확인 중';
+    loading = SurveyAPI.list().then((all) => {
+      const list = all.filter((x) => !pendingDel.has(String(x[RID])));
+      const sig = JSON.stringify(list);
+      if (sig !== lastSig) {
+        lastSig = sig;
+        rows = sortRows(list);
+        renderTable();
+        try { localStorage.setItem(CACHE_KEY, sig); } catch (e) {}
+      }
+      $('#syncState').textContent = '';
+    }).catch((e) => { $('#syncState').textContent = '· 연결 확인 중'; throw e; })
+      .finally(() => { loading = null; });
+    return loading;
+  }
+  function showApp() {
+    $('#gateView').classList.add('hidden');
+    $('#appView').classList.remove('hidden');
   }
   function gate(msg, actionHtml = '') {
     $('#gateMsg').innerHTML = msg;
@@ -83,14 +106,23 @@
     $('#appView').classList.add('hidden');
   }
   async function start() {
+    // 1) 마지막으로 본 목록을 바로 보여 줌 (기다림 없음)
+    let hadCache = false;
+    try {
+      const c = localStorage.getItem(CACHE_KEY);
+      if (c) { lastSig = c; rows = sortRows(JSON.parse(c)); renderTable(); showApp(); hadCache = true; }
+    } catch (e) {}
+    // 2) 뒤에서 최신 목록으로 바로 갱신
     try {
       await load();
-      $('#gateView').classList.add('hidden');
-      $('#appView').classList.remove('hidden');
-      setInterval(() => { if ($('#viewer').classList.contains('hidden')) load().catch(() => {}); }, 30000); // 30초마다 새 응답 확인
+      showApp();
     } catch (e) {
-      gate('응답을 불러오지 못했습니다.<br />' + esc(e.message || e), '<button class="btn block" onclick="location.reload()">다시 시도</button>');
+      if (!hadCache) gate('응답을 불러오지 못했습니다.<br />' + esc(e.message || e), '<button class="btn block" onclick="location.reload()">다시 시도</button>');
     }
+    // 3) 화면을 보고 있는 동안 5초마다 새 응답 확인, 다른 창에 갔다 오면 즉시 확인
+    setInterval(() => { if (!document.hidden && $('#viewer').classList.contains('hidden')) load().catch(() => {}); }, 5000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) load().catch(() => {}); });
+    window.addEventListener('focus', () => load().catch(() => {}));
   }
   // ---------- 날짜/값 ----------
   const fmtTime = (iso) => {
@@ -195,8 +227,16 @@
     if (!r) return false;
     const who = (Q('pName') && r[Q('pName').label]) || `${n}번`;
     if (!confirm(`${who} 님의 설문을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return false;
-    try { await SurveyAPI.remove(r[RID]); await load(); return true; }
-    catch (e) { alert('삭제하지 못했습니다.\n' + (e.message || e)); return false; }
+    // 화면에서 먼저 바로 지우고, 구글 시트 삭제는 뒤에서 처리
+    const rid = String(r[RID]);
+    pendingDel.add(rid);
+    rows = rows.filter((x) => String(x[RID]) !== rid);
+    lastSig = '';
+    renderTable();
+    SurveyAPI.remove(rid)
+      .catch((e) => alert('삭제하지 못했습니다.\n' + (e.message || e)))
+      .finally(() => { pendingDel.delete(rid); load().catch(() => {}); });
+    return true;
   }
   $('#table').addEventListener('click', async (e) => {
     const del = e.target.closest('[data-del]');
