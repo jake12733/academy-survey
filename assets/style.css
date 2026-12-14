@@ -52,7 +52,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .q-err { color: var(--danger); font-size: 13px; margin-top: 8px; display: none; }
 .q.error .q-err { display: block; }
 
-input[type=text], input[type=password], input[type=search], select, textarea {
+input[type=text], input[type=tel], input[type=date], input[type=password], input[type=search], select, textarea {
   width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px;
   background: #fbfcfe; font-size: 16px; outline: none; transition: border-color .15s, box-shadow .15s;
 }
@@ -198,3 +198,4 @@ tbody tr:hover { background: #f8faff; }
 .q-note { white-space: pre-line; line-height: 1.6; }
 .opt.consent { font-weight: 600; }
 .opt.consent input { width: 20px; height: 20px; }
+
