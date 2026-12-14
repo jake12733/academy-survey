@@ -58,6 +58,7 @@
           <div class="actions">
             <button class="btn small primary" id="viewerPrint">인쇄</button>
             <button class="btn small" id="viewerHwp">한글 다운로드</button>
+            <button class="btn small" id="viewerXlsx">엑셀 다운로드</button>
             <button class="btn small danger" id="viewerDelete">삭제</button>
             <button class="btn small" id="viewerClose">닫기</button>
           </div>
@@ -279,21 +280,20 @@
     try { await navigator.clipboard.writeText(surveyUrl); alert('설문 링크를 복사했습니다.\n' + surveyUrl); }
     catch { prompt('아래 링크를 복사해 주세요.', surveyUrl); }
   });
+  // 엑셀(.xlsx): 1번 시트 응답 목록 + 설문 1건마다 종이 설문지 양식 시트
+  const xlsxOpt = () => ({ cfg: CFG, META, TIME, paperDate, splitOther, fmtTime });
+  const today = () => new Date().toISOString().slice(0, 10);
   $('#csvBtn').addEventListener('click', () => {
-    const header = ['번호', '제출일시', '설문일자', META.method, META.surveyor, META.service, ...QS.map((q) => q.label)];
-    const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const val = (q, v) => { const i = optIndex(q, v); return i >= 0 ? `${i + 1}. ${v}` : v; };
-    const lines = [header.map(cell).join(',')].concat(rows.map((r, i) =>
-      [i + 1, fmtTime(r[TIME]), paperDate(r), r[META.method], r[META.surveyor], r[META.service], ...QS.map((q) => val(q, r[q.label]))].map(cell).join(',')));
-    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `모니터링설문_응답_${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => a.remove(), 1000);
+    if (!rows.length) { alert('다운로드할 설문이 없습니다.'); return; }
+    try { XlsxExport.download(rows.map((r, i) => ({ r, n: i + 1 })), xlsxOpt(), `모니터링설문_전체_${rows.length}건_${today()}`); }
+    catch (e) { alert('엑셀 파일을 만들지 못했습니다.\n' + e.message); }
   });
-
+  $('#viewerXlsx').addEventListener('click', () => {
+    const r = rows[viewing - 1];
+    if (!r) return;
+    try { XlsxExport.download([{ r, n: viewing }], xlsxOpt(), safe(`모니터링설문_${viewing}번${nameOf(r) ? '_' + nameOf(r) : ''}`)); }
+    catch (e) { alert('엑셀 파일을 만들지 못했습니다.\n' + e.message); }
+  });
   start();
 })();
 
