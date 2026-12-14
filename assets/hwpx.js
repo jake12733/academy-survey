@@ -147,7 +147,8 @@
     pid = 1000000000; tid = 2000000000;
     const enc = new TextEncoder();
     const bodies = items.map((it, i) => responseXml(it, opt, i === 0));
-    const section = `<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>${T.sectionOpen}${T.firstParagraph}${bodies.map((b) => b.xml).join('')}</hs:sec>`;
+    const open = T.sectionOpen.startsWith('<?xml') ? T.sectionOpen : `<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>${T.sectionOpen}`;
+    const section = `${open}${T.firstParagraph}${bodies.map((b) => b.xml).join('')}</hs:sec>`;
     const p = T.parts;
     const title = opt.cfg.title || '';
     const hpf = new TextDecoder().decode(b64(p['Contents/content.hpf'])).replace('<opf:title/>', `<opf:title>${x(title)}</opf:title>`);
