@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>학부모 설문</title>
+  <meta name="robots" content="noindex" />
+  <link rel="stylesheet" href="assets/style.css?v=1" />
+</head>
+<body>
+  <div class="wrap">
+    <div id="demoBanner" class="demo-banner hidden">데모 모드입니다. 응답은 이 기기의 브라우저에만 저장됩니다.</div>
+
+    <header class="hero">
+      <div class="academy" id="academyName"></div>
+      <h1 id="title"></h1>
+      <p id="desc"></p>
+    </header>
+
+    <form id="form" novalidate>
+      <div id="questions"></div>
+      <!-- 스팸 방지용 숨은 칸 (사람은 못 봄) -->
+      <div class="hp" aria-hidden="true"><input type="text" id="website" tabindex="-1" autocomplete="off" /></div>
+      <button class="btn primary block" id="submitBtn" type="submit">제출하기</button>
+      <div class="foot">제출 후에는 수정이 어렵습니다. 내용을 한 번 더 확인해 주세요.</div>
+    </form>
+
+    <div id="done" class="card done hidden">
+      <div class="check">✓</div>
+      <h2>제출이 완료되었습니다</h2>
+      <p>소중한 의견 감사합니다.<br />보내주신 내용은 원장님께 바로 전달됩니다.</p>
+      <button class="btn small" id="againBtn" type="button">다른 자녀 설문 추가 작성</button>
+    </div>
+  </div>
+
+  <script src="assets/survey-config.js?v=1"></script>
+  <script src="assets/api.js?v=1"></script>
+  <script>
+    (function () {
+      const CFG = window.SURVEY_CONFIG;
+      const $ = (s) => document.querySelector(s);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+      document.title = `${CFG.title} | ${CFG.academyName}`;
+      $('#academyName').textContent = CFG.academyName;
+      $('#title').textContent = CFG.title;
+      $('#desc').textContent = CFG.description;
+      if (SurveyAPI.isDemo()) $('#demoBanner').classList.remove('hidden');
+
+      // ---------- 문항 렌더링 ----------
+      const box = $('#questions');
+      box.innerHTML = CFG.questions.map((q) => {
+        if (q.type === 'section') return `<div class="section-title">${esc(q.title)}</div>`;
+        const name = `q_${q.id}`;
+        const req = q.required ? '<span class="req">*</span>' : '';
+        let field = '';
+        if (q.type === 'text') field = `<input type="text" name="${name}" placeholder="${esc(q.placeholder || '')}" />`;
+        else if (q.type === 'textarea') field = `<textarea name="${name}" placeholder="${esc(q.placeholder || '')}"></textarea>`;
+        else if (q.type === 'select')
+          field = `<select name="${name}"><option value="">선택해 주세요</option>${q.options.map((o) => `<option>${esc(o)}</option>`).join('')}</select>`;
+        else if (q.type === 'radio' || q.type === 'checkbox')
+          field = `<div class="opts">${q.options.map((o) => `<label class="opt"><input type="${q.type}" name="${name}" value="${esc(o)}" />${esc(o)}</label>`).join('')}</div>`;
+        else if (q.type === 'scale')
+          field = `<div class="opts scale">${q.options.map((o, i) => `<label class="opt"><input type="radio" name="${name}" value="${esc(o)}" /><span class="num">${i + 1}</span>${esc(o)}</label>`).join('')}</div>`;
+        return `<div class="card q" data-id="${q.id}"><label class="q-label">${esc(q.label)}${req}</label>${field}<div class="q-err">필수 문항입니다.</div></div>`;
+      }).join('');
+
+      const form = $('#form');
+
+      function valueOf(q) {
+        const name = `q_${q.id}`;
+        if (q.type === 'checkbox') return [...form.querySelectorAll(`[name="${name}"]:checked`)].map((i) => i.value);
+        if (q.type === 'radio' || q.type === 'scale') return form.querySelector(`[name="${name}"]:checked`)?.value || '';
+        return (form.querySelector(`[name="${name}"]`)?.value || '').trim();
+      }
+      const isEmpty = (v) => (Array.isArray(v) ? v.length === 0 : !v);
+      const visible = (q) => !q.showIf || valueOf(CFG.questions.find((x) => x.id === q.showIf.id)) === q.showIf.equals;
+
+      function refresh() {
+        // 선택 표시 + 조건부 문항
+        form.querySelectorAll('.opt').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked));
+        CFG.questions.forEach((q) => {
+          if (!q.id) return;
+          form.querySelector(`.q[data-id="${q.id}"]`).classList.toggle('hidden', !visible(q));
+        });
+      }
+      form.addEventListener('change', (e) => {
+        refresh();
+        e.target.closest('.q')?.classList.remove('error');
+      });
+      form.addEventListener('input', (e) => e.target.closest('.q')?.classList.remove('error'));
+      refresh();
+
+      // ---------- 제출 ----------
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if ($('#website').value) return; // 봇
+        let firstErr = null;
+        const answers = {};
+        for (const q of CFG.questions) {
+          if (!q.id || !visible(q)) continue;
+          const v = valueOf(q);
+          const el = form.querySelector(`.q[data-id="${q.id}"]`);
+          if (q.required && isEmpty(v)) { el.classList.add('error'); firstErr ||= el; }
+          answers[q.label] = v;
+        }
+        if (firstErr) { firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+
+        const btn = $('#submitBtn');
+        btn.disabled = true; btn.textContent = '제출 중...';
+        try {
+          await SurveyAPI.submit(answers);
+          form.classList.add('hidden');
+          $('#done').classList.remove('hidden');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch (err) {
+          alert('제출 중 문제가 생겼습니다. 잠시 후 다시 시도해 주세요.\n' + err.message);
+        } finally {
+          btn.disabled = false; btn.textContent = '제출하기';
+        }
+      });
+
+      $('#againBtn').addEventListener('click', () => {
+        form.reset(); refresh();
+        $('#done').classList.add('hidden');
+        form.classList.remove('hidden');
+        window.scrollTo({ top: 0 });
+      });
+    })();
+  </script>
+</body>
+</html>
