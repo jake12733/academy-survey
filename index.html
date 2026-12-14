@@ -5,12 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>사회서비스 모니터링 조사</title>
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="assets/style.css?v=2" />
+  <link rel="stylesheet" href="assets/style.css?v=3" />
 </head>
 <body>
   <div class="wrap">
-    <div id="demoBanner" class="demo-banner hidden">데모 모드입니다. 응답은 이 기기의 브라우저에만 저장됩니다.</div>
-
     <header class="hero">
       <div class="academy" id="academyName"></div>
       <h1 id="title"></h1>
@@ -36,8 +34,8 @@
     </div>
   </div>
 
-  <script src="assets/survey-config.js?v=2"></script>
-  <script src="assets/api.js?v=2"></script>
+  <script src="assets/survey-config.js?v=3"></script>
+  <script src="assets/api.js?v=3"></script>
   <script>
     (function () {
       const CFG = window.SURVEY_CONFIG;
@@ -50,13 +48,13 @@
         QUESTIONS.unshift({ id: '_service', label: SurveyAPI.META.service, short: '서비스명', type: 'radio', required: true, options: CFG.serviceNames });
       }
 
-      document.title = `${CFG.title} | ${CFG.academyName}`;
-      $('#academyName').textContent = CFG.academyName;
-      $('#title').textContent = CFG.title;
-      $('#subtitle').textContent = CFG.subtitle || '';
-      $('#desc').textContent = CFG.description;
-      $('#thanks').textContent = CFG.thanks || '소중한 의견 감사합니다.';
-      if (SurveyAPI.isDemo()) $('#demoBanner').classList.remove('hidden');
+      document.title = CFG.academyName ? `${CFG.title} | ${CFG.academyName}` : CFG.title;
+      const setText = (sel, t) => { $(sel).textContent = t || ''; $(sel).classList.toggle('hidden', !t); };
+      setText('#academyName', CFG.academyName);
+      setText('#title', CFG.title);
+      setText('#subtitle', CFG.subtitle);
+      setText('#desc', CFG.description);
+      $('#thanks').textContent = CFG.thanks || '';
 
       // ---------- 문항 렌더링 ----------
       $('#questions').innerHTML = QUESTIONS.map((q) => {

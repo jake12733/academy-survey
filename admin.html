@@ -3,16 +3,29 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>설문 관리자</title>
+  <title>설문 응답 확인</title>
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="assets/style.css?v=2" />
+  <link rel="stylesheet" href="assets/style.css?v=3" />
+  <style>
+    .simple-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 16px; }
+    .simple-top h1 { margin: 0; font-size: 22px; }
+    .simple-top .count { color: var(--muted); font-size: 15px; margin-top: 4px; }
+    .simple-top .count b { color: var(--brand); font-size: 18px; }
+    td.num { color: var(--muted); width: 60px; }
+    td.memo { max-width: 340px; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+    .viewer-bg { position: fixed; inset: 0; background: rgba(20,25,40,.45); z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .viewer { background: #fff; border-radius: 14px; width: min(860px, 100%); height: min(94vh, 1200px); display: flex; flex-direction: column; overflow: hidden; }
+    .viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+    .viewer-bar b { font-size: 16px; }
+    .viewer iframe { flex: 1; border: 0; width: 100%; background: #fff; }
+  </style>
 </head>
 <body>
   <!-- 로그인 -->
   <div id="loginView" class="wrap">
     <div class="card login">
       <h1>원장 전용 페이지</h1>
-      <p id="loginHint">관리자 비밀번호를 입력해 주세요.</p>
+      <p>비밀번호를 입력해 주세요.</p>
       <form id="loginForm">
         <input type="password" id="pw" placeholder="비밀번호" autocomplete="current-password" />
         <div class="err" id="loginErr"></div>
@@ -21,47 +34,39 @@
     </div>
   </div>
 
-  <!-- 대시보드 -->
+  <!-- 응답 목록 -->
   <div id="appView" class="wrap wide hidden">
-    <div id="demoBanner" class="demo-banner hidden">
-      데모 모드입니다. 이 브라우저에 저장된 응답만 보입니다.
-      <button class="btn small" id="seedBtn">샘플 응답 12개 넣기</button>
-      <button class="btn small danger" id="clearBtn">데모 데이터 지우기</button>
-    </div>
-
-    <div class="topbar">
+    <div class="simple-top">
       <div>
-        <div class="sub" id="academyName"></div>
         <h1 id="title"></h1>
+        <div class="count">제출된 설문 <b id="count">0</b>건</div>
       </div>
       <div class="actions">
         <button class="btn small" id="copyLinkBtn">설문 링크 복사</button>
         <button class="btn small" id="refreshBtn">새로고침</button>
-        <button class="btn small" id="printAllBtn">설문지 양식으로 전체 인쇄</button>
-        <button class="btn small primary" id="csvBtn">엑셀(CSV) 다운로드</button>
-        <button class="btn small" id="logoutBtn">로그아웃</button>
+        <button class="btn small" id="printAllBtn">전체 인쇄</button>
+        <button class="btn small primary" id="csvBtn">엑셀 다운로드</button>
       </div>
     </div>
+    <div class="table-wrap"><table id="table"></table></div>
+  </div>
 
-    <div class="stats" id="stats"></div>
-
-    <div class="tabs">
-      <button class="tab on" data-tab="summary">문항별 요약</button>
-      <button class="tab" data-tab="list">응답 목록</button>
-    </div>
-
-    <div id="tab-summary" class="summary-grid"></div>
-
-    <div id="tab-list" class="hidden">
-      <div style="margin-bottom:10px"><input type="search" id="search" placeholder="아동 이름, 응답 내용으로 검색" /></div>
-      <div class="table-wrap"><table id="table"></table></div>
+  <!-- 설문지 보기 -->
+  <div id="viewer" class="viewer-bg hidden">
+    <div class="viewer">
+      <div class="viewer-bar">
+        <b id="viewerTitle"></b>
+        <div class="actions">
+          <button class="btn small primary" id="viewerPrint">인쇄</button>
+          <button class="btn small" id="viewerClose">닫기</button>
+        </div>
+      </div>
+      <iframe id="viewerFrame" title="설문지"></iframe>
     </div>
   </div>
 
-  <div id="drawer" class="drawer-bg hidden"><div class="drawer" id="drawerBody"></div></div>
-
-  <script src="assets/survey-config.js?v=2"></script>
-  <script src="assets/api.js?v=2"></script>
+  <script src="assets/survey-config.js?v=3"></script>
+  <script src="assets/api.js?v=3"></script>
   <script>
     (function () {
       const CFG = window.SURVEY_CONFIG;
@@ -69,39 +74,29 @@
       const $ = (s) => document.querySelector(s);
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const QS = CFG.questions.filter((q) => q.label);
-      const NAME_Q = QS.find((q) => q.id === 'childName');
-      const short = (q) => q.short || q.label;
-      let rows = [];
+      const Q = (id) => QS.find((q) => q.id === id);
+      let rows = []; // 오래된 순
       let key = sessionStorage.getItem('survey_admin_key') || '';
 
-      document.title = `설문 관리자 | ${CFG.academyName}`;
-      $('#academyName').textContent = CFG.academyName;
-      $('#title').textContent = CFG.title + ' 응답 현황';
-      if (SurveyAPI.isDemo()) {
-        $('#demoBanner').classList.remove('hidden');
-        $('#loginHint').textContent = '데모 모드 비밀번호: ' + CFG.demoAdminPassword;
-      }
+      $('#title').textContent = (CFG.academyName ? CFG.academyName + ' ' : '') + CFG.title;
 
-      const toDate = (iso) => new Date(iso);
       const fmtTime = (iso) => {
-        const d = toDate(iso);
+        const d = new Date(iso);
         if (isNaN(d)) return esc(iso);
         const p = (n) => String(n).padStart(2, '0');
-        return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+        return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
       };
       const fmtPaperDate = (iso) => {
-        const d = toDate(iso);
+        const d = new Date(iso);
         return isNaN(d) ? '' : `${String(d.getFullYear()).slice(2)}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
       };
-      // '기타: 내용' -> ['기타', '내용']
       const splitOther = (q, v) => (q.other && v && String(v).startsWith(q.other) ? [q.other, String(v).slice(q.other.length).replace(/^:\s*/, '')] : [v, '']);
       const optIndex = (q, v) => (q.options ? q.options.indexOf(splitOther(q, v)[0]) : -1);
-      const nameOf = (r) => (NAME_Q && r[NAME_Q.label]) || '(이름 없음)';
 
       // ---------- 로그인 ----------
       async function load() {
-        rows = (await SurveyAPI.list(key)).sort((a, b) => toDate(b[TIME]) - toDate(a[TIME]));
-        render();
+        rows = (await SurveyAPI.list(key)).sort((a, b) => new Date(a[TIME]) - new Date(b[TIME]));
+        renderTable();
       }
       async function tryLogin(k) {
         key = k;
@@ -119,120 +114,35 @@
       $('#loginForm').addEventListener('submit', (e) => { e.preventDefault(); $('#loginErr').textContent = ''; tryLogin($('#pw').value); });
       if (key) tryLogin(key);
 
-      // ---------- 계산 ----------
-      function scoreOf(q, v) {
-        if (!q.scores) return null;
-        const i = optIndex(q, v);
-        return i >= 0 ? q.scores[i] : null;
-      }
-      function avgScore(q, list) {
-        const nums = list.map((r) => scoreOf(q, r[q.label])).filter((n) => n != null);
-        return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
-      }
-      function overallAvg(list) {
-        const nums = [];
-        list.forEach((r) => QS.forEach((q) => { const s = scoreOf(q, r[q.label]); if (s != null) nums.push(s); }));
-        return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
-      }
-
-      // ---------- 렌더링 ----------
-      function render() { renderStats(); renderSummary(); renderTable(); }
-
-      function renderStats() {
-        const today = new Date().toDateString();
-        const todayN = rows.filter((r) => toDate(r[TIME]).toDateString() === today).length;
-        const ovQ = QS.find((q) => q.overall);
-        const ov = ovQ ? avgScore(ovQ, rows) : null;
-        const all = overallAvg(rows);
-        $('#stats').innerHTML = [
-          ['총 응답', `${rows.length}<small> 건</small>`],
-          ['오늘 응답', `${todayN}<small> 건</small>`],
-          ['전반적 만족도 (문15)', ov ? `${ov.toFixed(2)}<small> / 5</small>` : '-'],
-          ['만족도 문항 전체 평균', all ? `${all.toFixed(2)}<small> / 5</small>` : '-'],
-        ].map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${v}</div></div>`).join('');
-      }
-
-      function renderSummary() {
-        const el = $('#tab-summary');
-        if (!rows.length) { el.innerHTML = '<div class="card empty full">아직 응답이 없습니다.</div>'; return; }
-        el.innerHTML = QS.filter((q) => q !== NAME_Q).map((q) => {
-          if (!q.options) {
-            const items = rows.filter((r) => r[q.label]).map((r) => `<li>${esc(r[q.label])}<span>${esc(nameOf(r))} · ${fmtTime(r[TIME])}</span></li>`);
-            return `<div class="card full"><div class="q-label">${esc(q.label)}</div>${items.length ? `<ul class="comments">${items.join('')}</ul>` : '<div class="avg">작성된 내용이 없습니다.</div>'}</div>`;
-          }
-          const counts = q.options.map(() => 0);
-          const others = [];
-          let answered = 0;
-          rows.forEach((r) => {
-            const v = r[q.label];
-            if (!v) return;
-            answered++;
-            const [base, extra] = splitOther(q, v);
-            const i = q.options.indexOf(base);
-            if (i >= 0) counts[i]++;
-            if (extra) others.push(extra);
-          });
-          const max = Math.max(1, ...counts);
-          const avg = avgScore(q, rows);
-          let head = `응답 ${answered}명`;
-          if (avg != null) {
-            const pos = rows.filter((r) => { const s = scoreOf(q, r[q.label]); return s != null && s >= 4; }).length;
-            const scored = rows.filter((r) => scoreOf(q, r[q.label]) != null).length;
-            head = `평균 <b>${avg.toFixed(2)}</b>점 · 긍정(매우+약간) ${scored ? Math.round((pos / scored) * 100) : 0}% · 응답 ${answered}명`;
-          }
-          const bars = q.options.map((o, i) => {
-            const n = counts[i];
-            const pct = answered ? Math.round((n / answered) * 100) : 0;
-            return `<div class="bar-row"><span>${i + 1}. ${esc(o)}</span><div class="bar"><i style="width:${(n / max) * 100}%"></i></div><span class="n">${n}명 ${pct}%</span></div>`;
-          }).join('');
-          const oth = others.length ? `<ul class="others">${others.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
-          return `<div class="card"><div class="q-label">${esc(q.label)}</div><div class="avg">${head}</div>${bars}${oth}</div>`;
-        }).join('');
-      }
-
-      function filtered() {
-        const term = $('#search').value.trim().toLowerCase();
-        return term ? rows.filter((r) => Object.values(r).join(' ').toLowerCase().includes(term)) : rows;
-      }
-
+      // ---------- 목록 ----------
       function renderTable() {
-        const list = filtered();
-        const cols = QS.filter((q) => q.type !== 'textarea');
-        const head = `<thead><tr><th>제출시각</th>${cols.map((q) => `<th>${esc(short(q))}</th>`).join('')}</tr></thead>`;
-        if (!list.length) { $('#table').innerHTML = head + `<tbody><tr><td colspan="${cols.length + 1}" class="empty">${rows.length ? '검색 결과가 없습니다.' : '아직 응답이 없습니다.'}</td></tr></tbody>`; return; }
-        const body = list.map((r) => `<tr data-rid="${esc(r[RID])}"><td>${fmtTime(r[TIME])}</td>${cols.map((q) => {
-          const v = r[q.label] || '';
-          const i = optIndex(q, v);
-          if (q.scores && i >= 0) return `<td><span class="pill ${q.scores[i] != null && q.scores[i] <= 2 ? 'warn' : ''}">${i + 1}</span> ${esc(v)}</td>`;
-          return `<td>${esc(v)}</td>`;
-        }).join('')}</tr>`).join('');
+        $('#count').textContent = rows.length;
+        const overall = QS.find((q) => q.overall);
+        const head = `<thead><tr><th>번호</th><th>제출일시</th><th>전반적 만족도 (문15)</th><th>의견 (문16·17)</th></tr></thead>`;
+        if (!rows.length) { $('#table').innerHTML = head + '<tbody><tr><td colspan="4" class="empty">아직 제출된 설문이 없습니다.</td></tr></tbody>'; return; }
+        const body = rows.map((r, i) => ({ r, n: i + 1 })).reverse().map(({ r, n }) => {
+          const memo = [r[Q('q16')?.label], r[Q('q17')?.label]].filter(Boolean).join(' / ');
+          return `<tr data-n="${n}"><td class="num">${n}</td><td>${fmtTime(r[TIME])}</td><td>${esc(overall ? r[overall.label] : '')}</td><td class="memo">${esc(memo) || '-'}</td></tr>`;
+        }).join('');
         $('#table').innerHTML = head + `<tbody>${body}</tbody>`;
       }
 
-      // ---------- 상세 보기 ----------
-      $('#table').addEventListener('click', (e) => {
-        const tr = e.target.closest('tr[data-rid]');
-        if (!tr) return;
-        const r = rows.find((x) => String(x[RID]) === tr.dataset.rid);
-        if (!r) return;
-        $('#drawerBody').innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>${esc(nameOf(r))}</h2>
-            <div class="tools"><button class="btn small" id="printOne">설문지 양식 인쇄</button><button class="btn small" id="closeDrawer">닫기</button></div></div>
-          <div class="sub" style="color:var(--muted)">${fmtTime(r[TIME])} 제출 · ID ${esc(r[RID])}</div>
-          <dl><dt>${esc(META.service)}</dt><dd>${esc(r[META.service] || '-')}</dd>
-          ${QS.map((q) => `<dt>${esc(q.label)}</dt><dd>${esc(r[q.label] || '-')}${q.scores && scoreOf(q, r[q.label]) != null ? `<span class="score-chip">${scoreOf(q, r[q.label])}점</span>` : ''}</dd>`).join('')}</dl>`;
-        $('#printOne').onclick = () => printForms([r]);
-        $('#drawer').classList.remove('hidden');
-      });
-      $('#drawer').addEventListener('click', (e) => {
-        if (e.target.id === 'drawer' || e.target.id === 'closeDrawer') $('#drawer').classList.add('hidden');
-      });
+      // ---------- 종이 설문지 양식 ----------
+      const FORM_CSS = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#000;margin:0;padding:14px;font-size:10.5px;line-height:1.45}
+        @media print{body{padding:0}}
+        .page{page-break-after:always;margin-bottom:24px}.page:last-child{page-break-after:auto;margin-bottom:0}
+        .ph{display:flex;border:2px solid #000;align-items:stretch;margin-bottom:6px}.ph .c{font-weight:800;font-size:16px;padding:4px 12px;border-right:2px solid #000}
+        .ph .t{flex:1;text-align:center;font-weight:700;font-size:14px;padding:5px}.ph .id{border-left:2px solid #000;padding:6px 10px;white-space:nowrap}
+        .pm{width:100%;border-collapse:collapse;margin-bottom:10px}.pm th,.pm td{border:1px solid #000;padding:5px 6px;text-align:center}.pm th{background:#e9e9e9;font-weight:600}
+        .cols{column-count:2;column-gap:18px}.sec{break-inside:avoid;background:#d9d9d9;border:1px solid #777;text-align:center;font-weight:700;padding:3px;margin:8px 0 6px}
+        .pq{break-inside:avoid;margin-bottom:8px}.pl{font-weight:600}.pn{color:#444;font-size:9.5px;margin:1px 0 2px 10px}
+        .po{display:flex;flex-wrap:wrap;gap:1px 12px;margin:3px 0 0 10px}.po span{white-space:nowrap}.ck{font-size:12px}
+        .pt{border:1px solid #000;min-height:34px;padding:5px;margin-top:3px;white-space:pre-wrap}.pe{text-align:center;font-weight:700;margin-top:10px}`;
 
-      // ---------- 종이 설문지 양식 인쇄 ----------
-      function formHtml(r) {
+      function formHtml(r, n) {
         const box = (on) => (on ? '<b class="ck">☑</b>' : '☐');
         let html = '';
         CFG.questions.forEach((q) => {
-          if (q === NAME_Q) return;
           if (q.type === 'section') { html += `<div class="sec">${esc(q.title)}</div>`; return; }
           const v = r[q.label] || '';
           html += `<div class="pq"><div class="pl">${esc(q.label)}</div>`;
@@ -240,7 +150,7 @@
           if (q.options) {
             const [base, extra] = splitOther(q, v);
             html += '<div class="po">' + q.options.map((o, i) => {
-              const txt = q.other === o ? `${o}(적어주세요: ${esc(extra) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'})` : esc(o);
+              const txt = q.other === o ? `${esc(o)}(적어주세요: ${esc(extra) || '&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;'})` : esc(o);
               return `<span>${box(base === o)} ${i + 1}. ${txt}</span>`;
             }).join('') + '</div>';
           } else {
@@ -249,64 +159,60 @@
           html += '</div>';
         });
         return `<section class="page">
-          <div class="ph"><span class="c">C</span><span class="t">${esc(CFG.title)} - ${esc(CFG.subtitle || '')}</span><span class="id">ID ${esc(r[RID])}</span></div>
+          <div class="ph"><span class="c">C</span><span class="t">${esc(CFG.title)} - ${esc(CFG.subtitle || '')}</span><span class="id">ID ${n}</span></div>
           <table class="pm">
             <tr><th>설문일자</th><td>${fmtPaperDate(r[TIME])}</td><th>조사방법</th><td>${esc(r[META.method] || '')}</td><th>조사자명</th><td>${esc(r[META.surveyor] || '')}</td></tr>
             <tr><th colspan="2">세부 서비스 유형 및 서비스명</th><td colspan="4">${esc(r[META.service] || '')}</td></tr>
           </table>
           <div class="cols">${html}</div>
-          <div class="pe">▣ ${esc(CFG.thanks || '')} ▣</div>
+          ${CFG.thanks ? `<div class="pe">▣ ${esc(CFG.thanks)} ▣</div>` : ''}
         </section>`;
       }
-      function printForms(list) {
-        if (!list.length) { alert('인쇄할 응답이 없습니다.'); return; }
-        const css = `@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;color:#000;margin:0;font-size:10.5px;line-height:1.45}
-          .page{page-break-after:always}.page:last-child{page-break-after:auto}
-          .ph{display:flex;border:2px solid #000;align-items:stretch;margin-bottom:6px}.ph .c{font-weight:800;font-size:16px;padding:4px 12px;border-right:2px solid #000}
-          .ph .t{flex:1;text-align:center;font-weight:700;font-size:14px;padding:5px}.ph .id{border-left:2px solid #000;padding:6px 10px;white-space:nowrap}
-          .pm{width:100%;border-collapse:collapse;margin-bottom:10px}.pm th,.pm td{border:1px solid #000;padding:5px 6px;text-align:center}.pm th{background:#e9e9e9;font-weight:600}
-          .cols{column-count:2;column-gap:18px}.sec{break-inside:avoid;background:#d9d9d9;border:1px solid #777;text-align:center;font-weight:700;padding:3px;margin:8px 0 6px}
-          .pq{break-inside:avoid;margin-bottom:8px}.pl{font-weight:600}.pn{color:#444;font-size:9.5px;margin:1px 0 2px 10px}
-          .po{display:flex;flex-wrap:wrap;gap:1px 12px;margin:3px 0 0 10px}.po span{white-space:nowrap}.ck{font-size:12px}
-          .pt{border:1px solid #000;min-height:34px;padding:5px;margin-top:3px;white-space:pre-wrap}.pe{text-align:center;font-weight:700;margin-top:10px}`;
-        const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(CFG.title)}</title><style>${css}</style></head><body>${list.map(formHtml).join('')}</body></html>`;
+      const docHtml = (items) => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(CFG.title)}</title><style>${FORM_CSS}</style></head><body>${items.map(({ r, n }) => formHtml(r, n)).join('')}</body></html>`;
+
+      function openViewer(n) {
+        const r = rows[n - 1];
+        if (!r) return;
+        $('#viewerTitle').textContent = `${n}번 설문 · ${fmtTime(r[TIME])}`;
+        $('#viewerFrame').srcdoc = docHtml([{ r, n }]);
+        $('#viewer').classList.remove('hidden');
+      }
+      $('#table').addEventListener('click', (e) => {
+        const tr = e.target.closest('tr[data-n]');
+        if (tr) openViewer(Number(tr.dataset.n));
+      });
+      $('#viewerClose').addEventListener('click', () => $('#viewer').classList.add('hidden'));
+      $('#viewer').addEventListener('click', (e) => { if (e.target.id === 'viewer') $('#viewer').classList.add('hidden'); });
+      $('#viewerPrint').addEventListener('click', () => { const w = $('#viewerFrame').contentWindow; w.focus(); w.print(); });
+
+      $('#printAllBtn').addEventListener('click', () => {
+        if (!rows.length) { alert('인쇄할 설문이 없습니다.'); return; }
         const f = document.createElement('iframe');
         f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+        f.srcdoc = docHtml(rows.map((r, i) => ({ r, n: i + 1 })));
+        f.onload = () => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); };
         document.body.appendChild(f);
-        f.contentDocument.open(); f.contentDocument.write(html); f.contentDocument.close();
-        setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); setTimeout(() => f.remove(), 1000); }, 300);
-      }
-      window.__printForms = printForms; // 테스트용
+      });
 
-      // ---------- 버튼들 ----------
-      document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
-        $('#tab-summary').classList.toggle('hidden', t.dataset.tab !== 'summary');
-        $('#tab-list').classList.toggle('hidden', t.dataset.tab !== 'list');
-      }));
-      $('#search').addEventListener('input', renderTable);
+      // ---------- 버튼 ----------
       $('#refreshBtn').addEventListener('click', async (e) => { e.target.disabled = true; try { await load(); } finally { e.target.disabled = false; } });
-      $('#logoutBtn').addEventListener('click', () => { sessionStorage.removeItem('survey_admin_key'); location.reload(); });
-      $('#printAllBtn').addEventListener('click', () => printForms([...filtered()].reverse()));
       $('#copyLinkBtn').addEventListener('click', async () => {
         const url = new URL('./', location.href).href;
         try { await navigator.clipboard.writeText(url); alert('설문 링크를 복사했습니다.\n' + url); }
         catch { prompt('아래 링크를 복사해 주세요.', url); }
       });
       $('#csvBtn').addEventListener('click', () => {
-        const header = ['제출시각', '응답ID', META.service, META.method, META.surveyor, ...QS.map((q) => q.label)];
+        const header = ['번호', '설문일자', META.method, META.surveyor, META.service, ...QS.map((q) => q.label)];
         const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const val = (q, v) => { const i = optIndex(q, v); return i >= 0 ? `${i + 1}. ${v}` : v; };
-        const lines = [header.map(cell).join(',')].concat([...rows].reverse().map((r) =>
-          [fmtTime(r[TIME]), r[RID], r[META.service], r[META.method], r[META.surveyor], ...QS.map((q) => val(q, r[q.label]))].map(cell).join(',')));
+        const lines = [header.map(cell).join(',')].concat(rows.map((r, i) =>
+          [i + 1, fmtTime(r[TIME]), r[META.method], r[META.surveyor], r[META.service], ...QS.map((q) => val(q, r[q.label]))].map(cell).join(',')));
         const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = `모니터링설문_응답_${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
       });
-      $('#seedBtn').addEventListener('click', () => { SurveyAPI.seedDemo(12); load(); });
-      $('#clearBtn').addEventListener('click', () => { if (confirm('데모 응답을 모두 지울까요?')) { SurveyAPI.clearDemo(); load(); } });
     })();
   </script>
 </body>
