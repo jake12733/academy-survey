@@ -48,6 +48,7 @@
         <button class="btn small" id="copyLinkBtn">설문 링크 복사</button>
         <button class="btn small" id="refreshBtn">새로고침</button>
         <button class="btn small" id="printAllBtn">전체 인쇄</button>
+        <button class="btn small" id="hwpAllBtn">전체 한글 다운로드</button>
         <button class="btn small primary" id="csvBtn">엑셀 다운로드</button>
       </div>
     </div>
@@ -61,6 +62,7 @@
         <b id="viewerTitle"></b>
         <div class="actions">
           <button class="btn small primary" id="viewerPrint">인쇄</button>
+          <button class="btn small" id="viewerHwp">한글 다운로드</button>
           <button class="btn small danger" id="viewerDelete">삭제</button>
           <button class="btn small" id="viewerClose">닫기</button>
         </div>
@@ -72,6 +74,8 @@
 
   <script src="assets/survey-config.js?v=6"></script>
   <script src="assets/api.js?v=6"></script>
+  <script src="assets/hwpx-template.js?v=1"></script>
+  <script src="assets/hwpx.js?v=1"></script>
   <script>
     (function () {
       const CFG = window.SURVEY_CONFIG;
@@ -212,6 +216,22 @@
         const tr = e.target.closest('tr[data-n]');
         if (tr) openViewer(Number(tr.dataset.n));
       });
+      // ---------- 한글(HWPX) 다운로드 ----------
+      const hwpOpt = () => ({ cfg: CFG, META, paperDate, splitOther });
+      const nameOf = (r) => { const q = QS.find((x) => x.id === 'pName'); return (q && r[q.label]) || ''; };
+      const safe = (s) => String(s).replace(/[\\/:*?"<>|]/g, '').trim();
+      $('#viewerHwp').addEventListener('click', async () => {
+        const r = rows[viewing - 1];
+        if (!r) return;
+        try { await HwpxExport.download([{ r, n: viewing }], hwpOpt(), safe(`모니터링설문_${viewing}번${nameOf(r) ? '_' + nameOf(r) : ''}`)); }
+        catch (e) { alert('한글 파일을 만들지 못했습니다.\n' + e.message); }
+      });
+      $('#hwpAllBtn').addEventListener('click', async () => {
+        if (!rows.length) { alert('다운로드할 설문이 없습니다.'); return; }
+        try { await HwpxExport.download(rows.map((r, i) => ({ r, n: i + 1 })), hwpOpt(), `모니터링설문_전체_${rows.length}건_${new Date().toISOString().slice(0, 10)}`); }
+        catch (e) { alert('한글 파일을 만들지 못했습니다.\n' + e.message); }
+      });
+
       $('#viewerDelete').addEventListener('click', async () => { if (await deleteRow(viewing)) $('#viewer').classList.add('hidden'); });
       $('#viewerClose').addEventListener('click', () => $('#viewer').classList.add('hidden'));
       $('#viewer').addEventListener('click', (e) => { if (e.target.id === 'viewer') $('#viewer').classList.add('hidden'); });
