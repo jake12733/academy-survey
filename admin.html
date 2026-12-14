@@ -93,7 +93,7 @@
       // 설문일자: 학부모가 입력한 값(YYYY-MM-DD) 우선, 없으면 제출시각
       const paperDate = (r) => {
         const v = r[META.date];
-        if (v) { const m = String(v).match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `년 ${+m[2]}월 ${+m[3]}일`; const d = new Date(v); if (!isNaN(d)) return fmtPaperDate(d); return esc(v); }
+        if (v) { const m = String(v).match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `${m[1].slice(2)}년 ${+m[2]}월 ${+m[3]}일`; const d = new Date(v); if (!isNaN(d)) return fmtPaperDate(d); return esc(v); }
         return fmtPaperDate(r[TIME]);
       };
       const splitOther = (q, v) => (q.other && v && String(v).startsWith(q.other) ? [q.other, String(v).slice(q.other.length).replace(/^:\s*/, '')] : [v, '']);
