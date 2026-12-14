@@ -21,6 +21,19 @@ function doPost(e) {
   lock.waitLock(15000);
   try {
     const body = JSON.parse(e.postData.contents || '{}');
+
+    // 원장 페이지의 삭제 요청
+    if (body.action === 'delete') {
+      const adminKey = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
+      if (!adminKey || body.key !== adminKey) return json_({ ok: false, error: 'unauthorized' });
+      const sh0 = getSheet_();
+      const values = sh0.getDataRange().getValues();
+      const col = values[0].indexOf(ID_COL);
+      for (let i = values.length - 1; i >= 1; i--) {
+        if (col >= 0 && String(values[i][col]) === String(body.id)) { sh0.deleteRow(i + 1); return json_({ ok: true }); }
+      }
+      return json_({ ok: false, error: '해당 응답을 찾지 못했습니다.' });
+    }
     const answers = body.answers || {};
     const order = Array.isArray(body.order) ? body.order : Object.keys(answers);
     const sh = getSheet_();
@@ -78,3 +91,4 @@ function getSheet_() {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
