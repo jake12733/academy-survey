@@ -226,7 +226,7 @@
     const r = rows[n - 1];
     if (!r) return false;
     const who = (Q('pName') && r[Q('pName').label]) || `${n}번`;
-    if (!confirm(`${who} 님의 설문을 삭제할까요?\n삭제하면 되돌릴 수 없습니다.`)) return false;
+    if (!confirm(`${who} 님의 설문을 삭제할까요?\n삭제한 설문은 구글 시트의 [삭제됨] 탭에 보관되어 나중에 되살릴 수 있습니다.`)) return false;
     // 화면에서 먼저 바로 지우고, 구글 시트 삭제는 뒤에서 처리
     const rid = String(r[RID]);
     pendingDel.add(rid);
@@ -296,4 +296,5 @@
 
   start();
 })();
+
 
