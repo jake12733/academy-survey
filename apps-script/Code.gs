@@ -42,6 +42,7 @@ function doPost(e) {
     const range = sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length);
     sh.getRange(range.getRow(), headers.indexOf(TIME_COL) + 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
     range.setValues([row]);
+    clearListCache_();
     return json_({ ok: true });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -53,8 +54,16 @@ function doPost(e) {
 function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
   if (action !== 'list') return json_({ ok: true, message: '설문 저장소가 동작 중입니다.' });
+  const cached = readListCache_();
+  if (cached) return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+  const text = JSON.stringify({ ok: true, rows: readRows_() });
+  writeListCache_(text);
+  return ContentService.createTextOutput(text).setMimeType(ContentService.MimeType.JSON);
+}
+
+function readRows_() {
   const values = getSheet_().getDataRange().getValues();
-  if (values.length < 2) return json_({ ok: true, rows: [] });
+  if (values.length < 2) return [];
   const headers = values[0];
   const rows = values.slice(1).filter(function (r) { return r.join('') !== ''; }).map(function (r) {
     const o = {};
@@ -64,7 +73,38 @@ function doGet(e) {
     });
     return o;
   });
-  return json_({ ok: true, rows: rows });
+  return rows;
+}
+
+/* 목록 캐시: 시트를 매번 열지 않아 빠름. 제출/삭제 시 즉시 비움, 시트를 직접 고친 경우도 2분 안에 반영. */
+const CACHE_SEC = 120;
+const CHUNK = 30000; // 캐시 1칸 한도(100KB) 안에 들어가도록 나눠 저장
+function readListCache_() {
+  try {
+    const c = CacheService.getScriptCache();
+    const n = Number(c.get('list_n') || 0);
+    if (!n) return null;
+    const keys = [];
+    for (let i = 0; i < n; i++) keys.push('list_' + i);
+    const got = c.getAll(keys);
+    let s = '';
+    for (let i = 0; i < n; i++) { if (got['list_' + i] == null) return null; s += got['list_' + i]; }
+    return s;
+  } catch (err) { return null; }
+}
+function writeListCache_(text) {
+  try {
+    const parts = {};
+    let n = 0;
+    for (let i = 0; i < text.length; i += CHUNK) parts['list_' + n++] = text.slice(i, i + CHUNK);
+    if (n > 30) return;
+    const c = CacheService.getScriptCache();
+    c.putAll(parts, CACHE_SEC);
+    c.put('list_n', String(n), CACHE_SEC);
+  } catch (err) {}
+}
+function clearListCache_() {
+  try { CacheService.getScriptCache().remove('list_n'); } catch (err) {}
 }
 
 function deleteRow_(id) {
@@ -72,7 +112,7 @@ function deleteRow_(id) {
   const values = sh.getDataRange().getValues();
   const col = values[0].indexOf(ID_COL);
   for (let i = values.length - 1; i >= 1; i--) {
-    if (col >= 0 && String(values[i][col]) === String(id)) { sh.deleteRow(i + 1); return { ok: true }; }
+    if (col >= 0 && String(values[i][col]) === String(id)) { sh.deleteRow(i + 1); clearListCache_(); return { ok: true }; }
   }
   return { ok: false, error: '해당 응답을 찾지 못했습니다.' };
 }
