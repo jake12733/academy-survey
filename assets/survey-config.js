@@ -1,6 +1,6 @@
 // 예전에 저장된(캐시된) 옛날 페이지가 이 파일을 불러오면 최신 페이지로 강제 이동합니다.
 (function () {
-  var NEED = 14;
+  var NEED = 15;
   if (!(window.APP_VERSION >= NEED)) {
     try {
       var u = new URL(location.href);
@@ -34,7 +34,7 @@ window.SURVEY_CONFIG = {
   // 종이 설문지 상단 칸 (학부모에게는 보이지 않고 자동으로 기록됨)
   serviceNames: ['아동정서발달지원서비스', '우리아이심리지원서비스'], // 세부 서비스 유형 및 서비스명. 2개 이상이면 학부모가 고르게 됨
   surveyMethod: '비대면', // 조사방법
-  surveyorName: '이하이', // 조사자명
+  surveyorName: '', // 조사자명
 
   apiUrl: 'https://script.google.com/macros/s/AKfycbzP-nTpqNsfCDmdX6gy5SgciDjKlWlm9oLGiGv84_fN7y3LMxTzz2D1PYZfn569Xa46BQ/exec', // 구글 시트 저장소
   surveyUrl: 'https://jake12733.github.io/academy-survey/', // 학부모에게 보낼 설문 링크
@@ -116,6 +116,7 @@ window.SURVEY_CONFIG = {
 
   thanks: '끝까지 설문에 참여해 주셔서 대단히 감사합니다.',
 };
+
 
 
 
