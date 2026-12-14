@@ -154,12 +154,12 @@
     $('#count').textContent = rows.length;
     const overall = QS.find((q) => q.overall);
     const P = QS.filter((q) => q.person && q.type !== 'consent');
-    const head = `<thead><tr><th>번호</th>${P.map((q) => `<th>${esc(q.short || q.label)}</th>`).join('')}<th>설문일자</th><th>전반적 만족도 (문15)</th><th>의견 (문16·17)</th><th></th></tr></thead>`;
-    const cols = P.length + 5;
+    const head = `<thead><tr><th>번호</th>${P.map((q) => `<th>${esc(q.short || q.label)}</th>`).join('')}<th>서비스</th><th>설문일자</th><th>전반적 만족도 (문15)</th><th>의견 (문16·17)</th><th></th></tr></thead>`;
+    const cols = P.length + 6;
     if (!rows.length) { $('#table').innerHTML = head + `<tbody><tr><td colspan="${cols}" class="empty">아직 제출된 설문이 없습니다.</td></tr></tbody>`; return; }
     const body = rows.map((r, i) => ({ r, n: i + 1 })).reverse().map(({ r, n }) => {
       const memo = [r[Q('q16')?.label], r[Q('q17')?.label]].filter(Boolean).join(' / ');
-      return `<tr data-n="${n}"><td class="num">${n}</td>${P.map((q) => `<td>${esc(r[q.label]) || '-'}</td>`).join('')}<td>${paperDate(r)}</td><td>${esc(overall ? r[overall.label] : '')}</td><td class="memo">${esc(memo) || '-'}</td><td><button class="btn small danger del" data-del="${n}">삭제</button></td></tr>`;
+      return `<tr data-n="${n}"><td class="num">${n}</td>${P.map((q) => `<td>${esc(r[q.label]) || '-'}</td>`).join('')}<td>${esc(r[META.service]) || '-'}</td><td>${paperDate(r)}</td><td>${esc(overall ? r[overall.label] : '')}</td><td class="memo">${esc(memo) || '-'}</td><td><button class="btn small danger del" data-del="${n}">삭제</button></td></tr>`;
     }).join('');
     $('#table').innerHTML = head + `<tbody>${body}</tbody>`;
   }
@@ -296,5 +296,6 @@
 
   start();
 })();
+
 
 
