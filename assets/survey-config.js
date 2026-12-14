@@ -17,26 +17,19 @@ const AGREE = ['매우 그렇다', '약간 그렇다', '보통이다', '거의 �
 const AGREE_SCORES = [5, 4, 3, 2, 1];
 
 window.SURVEY_CONFIG = {
-  academyName: 'OO학원',
+  academyName: '', // 학원 이름 (비워두면 표시 안 함)
   title: '사회서비스 모니터링 조사',
   subtitle: '지역사회서비스투자사업',
-  description:
-    '안녕하세요, 학부모님.\n서비스 품질 향상을 위한 모니터링 조사입니다. 해당하는 항목을 선택해 주세요.\n작성은 3~5분 정도 걸립니다.',
 
   // 종이 설문지 상단 칸 (학부모에게는 보이지 않고 자동으로 기록됨)
   serviceNames: ['아동정서발달'], // 세부 서비스 유형 및 서비스명. 2개 이상이면 학부모가 고르게 됨
-  surveyMethod: '온라인(링크)', // 조사방법
-  surveyorName: '', // 조사자명 (예: '이하이')
+  surveyMethod: '비대면', // 조사방법
+  surveyorName: '이하이', // 조사자명
 
   apiUrl: '', // 예: 'https://script.google.com/macros/s/XXXX/exec'
-  demoAdminPassword: '1234', // 데모 모드 전용. 운영 모드에서는 Apps Script 의 ADMIN_KEY 로 확인
+  demoAdminPassword: '1234', // 구글 시트 연결 전 임시 비밀번호. 연결 후에는 Apps Script 의 ADMIN_KEY 로 확인
 
   questions: [
-    {
-      id: 'childName', label: '이용자(아동) 이름', short: '아동 이름', type: 'text',
-      placeholder: '예: 홍길동', note: '원장님이 제출 여부를 확인하는 용도입니다. (선택 사항)',
-    },
-
     { type: 'section', title: '일반사항' },
     { id: 's1', label: '선문1) 이용자 성별', short: '이용자 성별', type: 'radio', required: true, options: ['남자', '여자'], cols: 2 },
     {
@@ -96,9 +89,10 @@ window.SURVEY_CONFIG = {
     },
 
     { type: 'section', title: '이용자 의견' },
-    { id: 'q16', label: '문16) (이용자)께서 받으신 서비스 중에 가장 만족했던 서비스와 불만족했던 서비스가 있으시다면 말씀해 주시기 바랍니다.', short: '문16 만족/불만족 서비스', type: 'textarea', placeholder: '자유롭게 적어주세요. (선택)' },
-    { id: 'q17', label: '문17) 우리 기관이 더 좋은 서비스를 제공하기 위해 필요한 사항이 있다면 말씀해 주시기 바랍니다.', short: '문17 건의사항', type: 'textarea', placeholder: '자유롭게 적어주세요. (선택)' },
+    { id: 'q16', label: '문16) (이용자)께서 받으신 서비스 중에 가장 만족했던 서비스와 불만족했던 서비스가 있으시다면 말씀해 주시기 바랍니다.', short: '문16 만족/불만족 서비스', type: 'textarea' },
+    { id: 'q17', label: '문17) 우리 기관이 더 좋은 서비스를 제공하기 위해 필요한 사항이 있다면 말씀해 주시기 바랍니다.', short: '문17 건의사항', type: 'textarea' },
   ],
 
   thanks: '끝까지 설문에 참여해 주셔서 대단히 감사합니다.',
 };
+
