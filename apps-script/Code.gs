@@ -1,16 +1,13 @@
 /**
- * 학부모 설문 백엔드 (Google Apps Script + Google Sheets)
+ * 사회서비스 모니터링 조사 - 구글 시트 저장소 (Google Apps Script)
  *
- * 설치 방법
- * 1. 구글 시트를 새로 만든다 (예: "학부모 설문 응답").
- * 2. 메뉴 [확장 프로그램] > [Apps Script] 를 열고, 이 파일 내용을 통째로 붙여넣는다.
- * 3. 왼쪽 [프로젝트 설정(톱니)] > [스크립트 속성] 에 ADMIN_KEY = 원장 비밀번호 를 추가한다.
- * 4. [배포] > [새 배포] > 유형: 웹 앱
- *      - 실행 사용자: 나
- *      - 액세스 권한: 모든 사용자
- *    배포 후 나오는 웹 앱 URL(…/exec)을 assets/survey-config.js 의 apiUrl 에 넣는다.
+ * 학부모가 제출한 응답은 이 스크립트가 붙어 있는 구글 시트의 "응답" 탭에 한 줄씩 영구 저장됩니다.
+ * 응답 목록 페이지(admin.html)는 로그인/비밀번호 없이 어느 컴퓨터에서 열어도 같은 목록을 보여 줍니다.
  *
- * 응답은 "응답" 시트에 한 줄씩 쌓인다. 1행은 문항 이름(헤더)이다.
+ * 배포: 웹 앱 / 실행 사용자 "나" / 액세스 "모든 사용자" -> 나온 URL 을 survey-config.js 의 apiUrl 에 넣습니다.
+ *  - POST {answers, order}        : 응답 저장
+ *  - POST {action:'delete', id}   : 응답 1건 삭제
+ *  - GET  ?action=list            : 응답 목록
  */
 const SHEET_NAME = '응답';
 const TIME_COL = '제출시각';
@@ -20,25 +17,12 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    const body = JSON.parse(e.postData.contents || '{}');
+    const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (body.action === 'delete') return json_(deleteRow_(body.id));
 
-    // 원장 페이지의 삭제 요청
-    if (body.action === 'delete') {
-      const adminKey = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
-      if (!adminKey || body.key !== adminKey) return json_({ ok: false, error: 'unauthorized' });
-      const sh0 = getSheet_();
-      const values = sh0.getDataRange().getValues();
-      const col = values[0].indexOf(ID_COL);
-      for (let i = values.length - 1; i >= 1; i--) {
-        if (col >= 0 && String(values[i][col]) === String(body.id)) { sh0.deleteRow(i + 1); return json_({ ok: true }); }
-      }
-      return json_({ ok: false, error: '해당 응답을 찾지 못했습니다.' });
-    }
     const answers = body.answers || {};
     const order = Array.isArray(body.order) ? body.order : Object.keys(answers);
     const sh = getSheet_();
-
-    // 헤더 관리: 새 문항이 생기면 오른쪽에 열을 추가한다.
     let headers = sh.getLastColumn() ? sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].filter(String) : [];
     if (!headers.length) headers = [TIME_COL, ID_COL];
     order.concat(Object.keys(answers)).forEach(function (k) {
@@ -51,9 +35,13 @@ function doPost(e) {
       if (h === TIME_COL) return new Date();
       if (h === ID_COL) return Utilities.getUuid().slice(0, 8);
       const v = answers[h];
-      return v == null ? '' : String(v).slice(0, 2000);
+      // 앞에 ' 를 붙이면 시트가 날짜/숫자/수식으로 바꾸지 않고 입력 그대로 둡니다 (' 는 화면에 안 보임).
+      return v == null || v === '' ? '' : "'" + String(v).slice(0, 2000);
     });
-    sh.appendRow(row);
+    // 입력한 그대로 저장 (날짜/전화번호 자동 변환 방지). 제출시각만 날짜로 둡니다.
+    const range = sh.getRange(sh.getLastRow() + 1, 1, 1, headers.length);
+    sh.getRange(range.getRow(), headers.indexOf(TIME_COL) + 1).setNumberFormat('yyyy-mm-dd hh:mm:ss');
+    range.setValues([row]);
     return json_({ ok: true });
   } catch (err) {
     return json_({ ok: false, error: String(err) });
@@ -63,24 +51,30 @@ function doPost(e) {
 }
 
 function doGet(e) {
-  const p = (e && e.parameter) || {};
-  if (p.action === 'list') {
-    const adminKey = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
-    if (!adminKey || p.key !== adminKey) return json_({ ok: false, error: 'unauthorized' });
-    const sh = getSheet_();
-    const values = sh.getDataRange().getValues();
-    if (values.length < 2) return json_({ ok: true, rows: [] });
-    const headers = values[0];
-    const rows = values.slice(1).map(function (r) {
-      const o = {};
-      headers.forEach(function (h, i) {
-        o[h] = r[i] instanceof Date ? r[i].toISOString() : r[i];
-      });
-      return o;
+  const action = e && e.parameter && e.parameter.action;
+  if (action !== 'list') return json_({ ok: true, message: '설문 저장소가 동작 중입니다.' });
+  const values = getSheet_().getDataRange().getValues();
+  if (values.length < 2) return json_({ ok: true, rows: [] });
+  const headers = values[0];
+  const rows = values.slice(1).filter(function (r) { return r.join('') !== ''; }).map(function (r) {
+    const o = {};
+    headers.forEach(function (h, i) {
+      if (!h) return;
+      o[h] = r[i] && typeof r[i].getTime === 'function' ? new Date(r[i].getTime()).toISOString() : String(r[i]);
     });
-    return json_({ ok: true, rows: rows });
+    return o;
+  });
+  return json_({ ok: true, rows: rows });
+}
+
+function deleteRow_(id) {
+  const sh = getSheet_();
+  const values = sh.getDataRange().getValues();
+  const col = values[0].indexOf(ID_COL);
+  for (let i = values.length - 1; i >= 1; i--) {
+    if (col >= 0 && String(values[i][col]) === String(id)) { sh.deleteRow(i + 1); return { ok: true }; }
   }
-  return json_({ ok: true, message: 'survey api alive' });
+  return { ok: false, error: '해당 응답을 찾지 못했습니다.' };
 }
 
 function getSheet_() {
@@ -91,4 +85,11 @@ function getSheet_() {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+/** 처음 한 번 편집기에서 실행해 권한을 승인하는 용도 */
+function setup() {
+  getSheet_();
+}
+
+
 
