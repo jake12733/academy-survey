@@ -1,3 +1,13 @@
+// 예전에 저장된(캐시된) 옛날 페이지가 이 파일을 불러오면 최신 페이지로 강제 이동합니다.
+(function () {
+  var NEED = 11;
+  if (!(window.APP_VERSION >= NEED)) {
+    try {
+      var u = new URL(location.href);
+      if (u.searchParams.get('v') !== String(NEED)) { u.searchParams.set('v', NEED); location.replace(u.href); }
+    } catch (e) {}
+  }
+})();
 /*
  * 설문 설정 파일: 학원 정보와 설문 문항은 여기서만 고치면 됩니다.
  * 원본: 사회서비스 모니터링 조사 - 지역사회서비스투자사업 (종이 설문지 3쪽)
@@ -106,6 +116,7 @@ window.SURVEY_CONFIG = {
 
   thanks: '끝까지 설문에 참여해 주셔서 대단히 감사합니다.',
 };
+
 
 
 
