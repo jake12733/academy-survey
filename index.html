@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>사회서비스 모니터링 조사</title>
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="assets/style.css?v=3" />
+  <link rel="stylesheet" href="assets/style.css?v=4" />
 </head>
 <body>
   <div class="wrap">
@@ -15,6 +15,18 @@
       <div class="subtitle" id="subtitle"></div>
       <p id="desc"></p>
     </header>
+
+    <!-- 종이 설문지 상단 칸 -->
+    <div class="card meta-card" id="metaCard">
+      <div class="meta-head"><span class="meta-c">C</span><span class="meta-t" id="metaTitle"></span><span class="meta-id">ID <b>자동</b></span></div>
+      <div class="meta-grid">
+        <label class="meta-f"><span>설문일자<span class="req">*</span></span><input type="date" id="m_date" /></label>
+        <label class="meta-f"><span>조사방법<span class="req">*</span></span><input type="text" id="m_method" /></label>
+        <label class="meta-f"><span>조사자명<span class="req">*</span></span><input type="text" id="m_surveyor" /></label>
+        <label class="meta-f wide"><span>세부 서비스 유형 및 서비스명<span class="req">*</span></span><span id="m_service_box"></span></label>
+      </div>
+      <div class="q-err">빈 칸을 채워 주세요.</div>
+    </div>
 
     <div class="progress-wrap"><div class="progress"><i id="progressBar"></i></div><span id="progressTxt"></span></div>
 
@@ -34,8 +46,8 @@
     </div>
   </div>
 
-  <script src="assets/survey-config.js?v=3"></script>
-  <script src="assets/api.js?v=3"></script>
+  <script src="assets/survey-config.js?v=4"></script>
+  <script src="assets/api.js?v=4"></script>
   <script>
     (function () {
       const CFG = window.SURVEY_CONFIG;
@@ -44,9 +56,22 @@
 
       // 서비스가 2개 이상이면 학부모가 고르는 문항을 맨 앞에 추가
       const QUESTIONS = [...CFG.questions];
-      if ((CFG.serviceNames || []).length > 1) {
-        QUESTIONS.unshift({ id: '_service', label: SurveyAPI.META.service, short: '서비스명', type: 'radio', required: true, options: CFG.serviceNames });
+      // ---------- 상단 칸(설문일자 등) 초기값 ----------
+      const today = () => { const d = new Date(); const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+      const svcs = CFG.serviceNames || [];
+      $('#m_service_box').innerHTML = svcs.length > 1
+        ? `<select id="m_service"><option value="">선택해 주세요</option>${svcs.map((s) => `<option>${esc(s)}</option>`).join('')}</select>`
+        : `<input type="text" id="m_service" />`;
+      function fillMeta() {
+        $('#m_date').value = today();
+        $('#m_method').value = CFG.surveyMethod || '';
+        $('#m_surveyor').value = CFG.surveyorName || '';
+        $('#m_service').value = svcs.length === 1 ? svcs[0] : '';
       }
+      fillMeta();
+      $('#metaTitle').textContent = `${CFG.title}${CFG.subtitle ? ' - ' + CFG.subtitle : ''}`;
+      $('#metaCard').addEventListener('input', () => $('#metaCard').classList.remove('error'));
+      $('#metaCard').addEventListener('change', () => $('#metaCard').classList.remove('error'));
 
       document.title = CFG.academyName ? `${CFG.title} | ${CFG.academyName}` : CFG.title;
       const setText = (sel, t) => { $(sel).textContent = t || ''; $(sel).classList.toggle('hidden', !t); };
@@ -122,8 +147,17 @@
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if ($('#website').value) return;
+        // 종이 설문지 상단 칸
+        const M = SurveyAPI.META;
+        const meta = {
+          [M.date]: $('#m_date').value,
+          [M.method]: $('#m_method').value.trim(),
+          [M.surveyor]: $('#m_surveyor').value.trim(),
+          [M.service]: $('#m_service').value.trim(),
+        };
         let firstErr = null;
-        const answers = {};
+        if (Object.values(meta).some((v) => !v)) { $('#metaCard').classList.add('error'); firstErr = $('#metaCard'); }
+        const answers = { ...meta };
         for (const q of answerable) {
           if (!visible(q)) continue;
           const v = valueOf(q);
@@ -133,17 +167,12 @@
         }
         if (firstErr) { firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
 
-        // 종이 설문지 상단 칸 자동 기록
-        const M = SurveyAPI.META;
-        if (!answers[M.service]) answers[M.service] = (CFG.serviceNames || [])[0] || '';
-        answers[M.method] = CFG.surveyMethod || '온라인';
-        answers[M.surveyor] = CFG.surveyorName || '';
-
         const btn = $('#submitBtn');
         btn.disabled = true; btn.textContent = '제출 중...';
         try {
           await SurveyAPI.submit(answers, QUESTIONS);
           form.classList.add('hidden');
+          $('#metaCard').classList.add('hidden');
           document.querySelector('.progress-wrap').classList.add('hidden');
           $('#done').classList.remove('hidden');
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -155,7 +184,8 @@
       });
 
       $('#againBtn').addEventListener('click', () => {
-        form.reset(); refresh();
+        form.reset(); fillMeta(); refresh();
+        $('#metaCard').classList.remove('hidden');
         $('#done').classList.add('hidden');
         form.classList.remove('hidden');
         document.querySelector('.progress-wrap').classList.remove('hidden');
@@ -165,3 +195,4 @@
   </script>
 </body>
 </html>
+

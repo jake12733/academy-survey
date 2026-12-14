@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>설문 응답 확인</title>
   <meta name="robots" content="noindex" />
-  <link rel="stylesheet" href="assets/style.css?v=3" />
+  <link rel="stylesheet" href="assets/style.css?v=4" />
   <style>
     .simple-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 8px 0 16px; }
     .simple-top h1 { margin: 0; font-size: 22px; }
@@ -65,8 +65,8 @@
     </div>
   </div>
 
-  <script src="assets/survey-config.js?v=3"></script>
-  <script src="assets/api.js?v=3"></script>
+  <script src="assets/survey-config.js?v=4"></script>
+  <script src="assets/api.js?v=4"></script>
   <script>
     (function () {
       const CFG = window.SURVEY_CONFIG;
@@ -89,6 +89,12 @@
       const fmtPaperDate = (iso) => {
         const d = new Date(iso);
         return isNaN(d) ? '' : `${String(d.getFullYear()).slice(2)}년 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+      };
+      // 설문일자: 학부모가 입력한 값(YYYY-MM-DD) 우선, 없으면 제출시각
+      const paperDate = (r) => {
+        const v = r[META.date];
+        if (v) { const m = String(v).match(/(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return `년 ${+m[2]}월 ${+m[3]}일`; const d = new Date(v); if (!isNaN(d)) return fmtPaperDate(d); return esc(v); }
+        return fmtPaperDate(r[TIME]);
       };
       const splitOther = (q, v) => (q.other && v && String(v).startsWith(q.other) ? [q.other, String(v).slice(q.other.length).replace(/^:\s*/, '')] : [v, '']);
       const optIndex = (q, v) => (q.options ? q.options.indexOf(splitOther(q, v)[0]) : -1);
@@ -118,11 +124,11 @@
       function renderTable() {
         $('#count').textContent = rows.length;
         const overall = QS.find((q) => q.overall);
-        const head = `<thead><tr><th>번호</th><th>제출일시</th><th>전반적 만족도 (문15)</th><th>의견 (문16·17)</th></tr></thead>`;
-        if (!rows.length) { $('#table').innerHTML = head + '<tbody><tr><td colspan="4" class="empty">아직 제출된 설문이 없습니다.</td></tr></tbody>'; return; }
+        const head = `<thead><tr><th>번호</th><th>설문일자</th><th>제출일시</th><th>전반적 만족도 (문15)</th><th>의견 (문16·17)</th></tr></thead>`;
+        if (!rows.length) { $('#table').innerHTML = head + '<tbody><tr><td colspan="5" class="empty">아직 제출된 설문이 없습니다.</td></tr></tbody>'; return; }
         const body = rows.map((r, i) => ({ r, n: i + 1 })).reverse().map(({ r, n }) => {
           const memo = [r[Q('q16')?.label], r[Q('q17')?.label]].filter(Boolean).join(' / ');
-          return `<tr data-n="${n}"><td class="num">${n}</td><td>${fmtTime(r[TIME])}</td><td>${esc(overall ? r[overall.label] : '')}</td><td class="memo">${esc(memo) || '-'}</td></tr>`;
+          return `<tr data-n="${n}"><td class="num">${n}</td><td>${paperDate(r)}</td><td>${fmtTime(r[TIME])}</td><td>${esc(overall ? r[overall.label] : '')}</td><td class="memo">${esc(memo) || '-'}</td></tr>`;
         }).join('');
         $('#table').innerHTML = head + `<tbody>${body}</tbody>`;
       }
@@ -161,7 +167,7 @@
         return `<section class="page">
           <div class="ph"><span class="c">C</span><span class="t">${esc(CFG.title)} - ${esc(CFG.subtitle || '')}</span><span class="id">ID ${n}</span></div>
           <table class="pm">
-            <tr><th>설문일자</th><td>${fmtPaperDate(r[TIME])}</td><th>조사방법</th><td>${esc(r[META.method] || '')}</td><th>조사자명</th><td>${esc(r[META.surveyor] || '')}</td></tr>
+            <tr><th>설문일자</th><td>${paperDate(r)}</td><th>조사방법</th><td>${esc(r[META.method] || '')}</td><th>조사자명</th><td>${esc(r[META.surveyor] || '')}</td></tr>
             <tr><th colspan="2">세부 서비스 유형 및 서비스명</th><td colspan="4">${esc(r[META.service] || '')}</td></tr>
           </table>
           <div class="cols">${html}</div>
@@ -202,11 +208,11 @@
         catch { prompt('아래 링크를 복사해 주세요.', url); }
       });
       $('#csvBtn').addEventListener('click', () => {
-        const header = ['번호', '설문일자', META.method, META.surveyor, META.service, ...QS.map((q) => q.label)];
+        const header = ['번호', '제출일시', '설문일자', META.method, META.surveyor, META.service, ...QS.map((q) => q.label)];
         const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
         const val = (q, v) => { const i = optIndex(q, v); return i >= 0 ? `${i + 1}. ${v}` : v; };
         const lines = [header.map(cell).join(',')].concat(rows.map((r, i) =>
-          [i + 1, fmtTime(r[TIME]), r[META.method], r[META.surveyor], r[META.service], ...QS.map((q) => val(q, r[q.label]))].map(cell).join(',')));
+          [i + 1, fmtTime(r[TIME]), paperDate(r), r[META.method], r[META.surveyor], r[META.service], ...QS.map((q) => val(q, r[q.label]))].map(cell).join(',')));
         const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -217,3 +223,4 @@
   </script>
 </body>
 </html>
+
